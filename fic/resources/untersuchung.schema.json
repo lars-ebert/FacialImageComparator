@@ -1,0 +1,1135 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "untersuchung.schema.json",
+  "$defs": {
+    "Asset": {
+      "additionalProperties": true,
+      "properties": {
+        "id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]*$",
+          "title": "Id",
+          "type": "string"
+        },
+        "path": {
+          "title": "Path",
+          "type": "string"
+        },
+        "sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Sha256",
+          "type": "string"
+        },
+        "size": {
+          "minimum": 0,
+          "title": "Size",
+          "type": "integer"
+        },
+        "mime": {
+          "title": "Mime",
+          "type": "string"
+        },
+        "omitted": {
+          "default": false,
+          "title": "Omitted",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id",
+        "path",
+        "sha256",
+        "size",
+        "mime"
+      ],
+      "title": "Asset",
+      "type": "object"
+    },
+    "CaseData": {
+      "additionalProperties": true,
+      "properties": {
+        "schema_version": {
+          "const": 1,
+          "title": "Schema Version",
+          "type": "integer"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "number": {
+          "title": "Number",
+          "type": "string"
+        },
+        "examiner": {
+          "title": "Examiner",
+          "type": "string"
+        },
+        "created_at": {
+          "title": "Created At",
+          "type": "string"
+        },
+        "assignment": {
+          "default": "",
+          "title": "Assignment",
+          "type": "string"
+        },
+        "question": {
+          "default": "",
+          "title": "Question",
+          "type": "string"
+        },
+        "revision": {
+          "minimum": 0,
+          "title": "Revision",
+          "type": "integer"
+        },
+        "catalog": {
+          "$ref": "#/$defs/Catalog"
+        },
+        "assets": {
+          "additionalProperties": {
+            "$ref": "#/$defs/Asset"
+          },
+          "title": "Assets",
+          "type": "object"
+        },
+        "materials": {
+          "additionalProperties": {
+            "$ref": "#/$defs/Material"
+          },
+          "title": "Materials",
+          "type": "object"
+        },
+        "frames": {
+          "additionalProperties": {
+            "$ref": "#/$defs/Frame"
+          },
+          "title": "Frames",
+          "type": "object"
+        },
+        "faces": {
+          "additionalProperties": {
+            "$ref": "#/$defs/Face"
+          },
+          "title": "Faces",
+          "type": "object"
+        },
+        "regions": {
+          "additionalProperties": {
+            "$ref": "#/$defs/Region"
+          },
+          "title": "Regions",
+          "type": "object"
+        },
+        "findings": {
+          "additionalProperties": {
+            "$ref": "#/$defs/Finding"
+          },
+          "title": "Findings",
+          "type": "object"
+        },
+        "comparisons": {
+          "additionalProperties": {
+            "$ref": "#/$defs/Comparison"
+          },
+          "title": "Comparisons",
+          "type": "object"
+        },
+        "sessions": {
+          "additionalProperties": {
+            "$ref": "#/$defs/Session"
+          },
+          "title": "Sessions",
+          "type": "object"
+        },
+        "reports": {
+          "additionalProperties": {
+            "$ref": "#/$defs/Report"
+          },
+          "title": "Reports",
+          "type": "object"
+        },
+        "events": {
+          "items": {
+            "additionalProperties": true,
+            "type": "object"
+          },
+          "title": "Events",
+          "type": "array"
+        },
+        "active_session_id": {
+          "title": "Active Session Id",
+          "type": "string"
+        },
+        "settings": {
+          "additionalProperties": true,
+          "title": "Settings",
+          "type": "object"
+        }
+      },
+      "required": [
+        "schema_version",
+        "id",
+        "number",
+        "examiner",
+        "created_at",
+        "revision",
+        "catalog",
+        "active_session_id"
+      ],
+      "title": "CaseData",
+      "type": "object"
+    },
+    "Catalog": {
+      "additionalProperties": true,
+      "properties": {
+        "version": {
+          "title": "Version",
+          "type": "string"
+        },
+        "label": {
+          "title": "Label",
+          "type": "string"
+        },
+        "regions": {
+          "items": {
+            "$ref": "#/$defs/CatalogRegion"
+          },
+          "minItems": 1,
+          "title": "Regions",
+          "type": "array"
+        },
+        "sources": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "title": "Sources",
+          "type": "object"
+        },
+        "scale": {
+          "items": {
+            "$ref": "#/$defs/Option"
+          },
+          "title": "Scale",
+          "type": "array"
+        }
+      },
+      "required": [
+        "version",
+        "label",
+        "regions"
+      ],
+      "title": "Catalog",
+      "type": "object"
+    },
+    "CatalogRegion": {
+      "additionalProperties": true,
+      "properties": {
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "label": {
+          "title": "Label",
+          "type": "string"
+        },
+        "side": {
+          "enum": [
+            "left",
+            "right",
+            "midline",
+            "bilateral",
+            "unknown"
+          ],
+          "title": "Side",
+          "type": "string"
+        },
+        "definition": {
+          "title": "Definition",
+          "type": "string"
+        },
+        "synonyms": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Synonyms",
+          "type": "array"
+        },
+        "questions": {
+          "items": {
+            "$ref": "#/$defs/Question"
+          },
+          "title": "Questions",
+          "type": "array"
+        },
+        "sources": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Sources",
+          "type": "array"
+        }
+      },
+      "required": [
+        "id",
+        "label",
+        "side",
+        "definition",
+        "questions"
+      ],
+      "title": "CatalogRegion",
+      "type": "object"
+    },
+    "Comparison": {
+      "additionalProperties": true,
+      "properties": {
+        "id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]*$",
+          "title": "Id",
+          "type": "string"
+        },
+        "session_id": {
+          "title": "Session Id",
+          "type": "string"
+        },
+        "region_id": {
+          "title": "Region Id",
+          "type": "string"
+        },
+        "question_id": {
+          "title": "Question Id",
+          "type": "string"
+        },
+        "trace_finding_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Trace Finding Id"
+        },
+        "reference_finding_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Reference Finding Id"
+        },
+        "result": {
+          "default": "pending",
+          "enum": [
+            "agreement",
+            "explained_difference",
+            "unexplained_difference",
+            "not_comparable",
+            "pending"
+          ],
+          "title": "Result",
+          "type": "string"
+        },
+        "explanation": {
+          "default": "",
+          "title": "Explanation",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "session_id",
+        "region_id",
+        "question_id"
+      ],
+      "title": "Comparison",
+      "type": "object"
+    },
+    "Face": {
+      "additionalProperties": true,
+      "properties": {
+        "id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]*$",
+          "title": "Id",
+          "type": "string"
+        },
+        "frame_id": {
+          "title": "Frame Id",
+          "type": "string"
+        },
+        "rect": {
+          "maxItems": 4,
+          "minItems": 4,
+          "prefixItems": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "title": "Rect",
+          "type": "array"
+        },
+        "method": {
+          "title": "Method",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "frame_id",
+        "rect",
+        "method"
+      ],
+      "title": "Face",
+      "type": "object"
+    },
+    "FileEntry": {
+      "additionalProperties": false,
+      "properties": {
+        "path": {
+          "minLength": 1,
+          "title": "Path",
+          "type": "string"
+        },
+        "sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Sha256",
+          "type": "string"
+        },
+        "size": {
+          "maximum": 4294967296,
+          "minimum": 0,
+          "title": "Size",
+          "type": "integer"
+        },
+        "mime": {
+          "minLength": 1,
+          "title": "Mime",
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "asset",
+            "document",
+            "configuration",
+            "audit",
+            "report"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "asset_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Asset Id"
+        }
+      },
+      "required": [
+        "path",
+        "sha256",
+        "size",
+        "mime",
+        "kind"
+      ],
+      "title": "FileEntry",
+      "type": "object"
+    },
+    "Finding": {
+      "additionalProperties": true,
+      "properties": {
+        "id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]*$",
+          "title": "Id",
+          "type": "string"
+        },
+        "session_id": {
+          "title": "Session Id",
+          "type": "string"
+        },
+        "role": {
+          "enum": [
+            "trace",
+            "reference"
+          ],
+          "title": "Role",
+          "type": "string"
+        },
+        "region_id": {
+          "title": "Region Id",
+          "type": "string"
+        },
+        "region_version_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Region Version Id"
+        },
+        "frame_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Frame Id"
+        },
+        "answers": {
+          "additionalProperties": true,
+          "title": "Answers",
+          "type": "object"
+        },
+        "visibility": {
+          "default": "unchecked",
+          "enum": [
+            "visible",
+            "partial",
+            "hidden",
+            "unchecked"
+          ],
+          "title": "Visibility",
+          "type": "string"
+        },
+        "assessability": {
+          "default": "unchecked",
+          "enum": [
+            "assessable",
+            "limited",
+            "not_assessable",
+            "unchecked"
+          ],
+          "title": "Assessability",
+          "type": "string"
+        },
+        "status": {
+          "default": "unreviewed",
+          "enum": [
+            "unreviewed",
+            "reviewed",
+            "review_required"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "observations": {
+          "default": "",
+          "title": "Observations",
+          "type": "string"
+        },
+        "limitations": {
+          "default": "",
+          "title": "Limitations",
+          "type": "string"
+        },
+        "view": {
+          "additionalProperties": true,
+          "title": "View",
+          "type": "object"
+        },
+        "supporting_frame_ids": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Supporting Frame Ids",
+          "type": "array"
+        },
+        "supporting_region_ids": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Supporting Region Ids",
+          "type": "array"
+        }
+      },
+      "required": [
+        "id",
+        "session_id",
+        "role",
+        "region_id"
+      ],
+      "title": "Finding",
+      "type": "object"
+    },
+    "Frame": {
+      "additionalProperties": true,
+      "properties": {
+        "id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]*$",
+          "title": "Id",
+          "type": "string"
+        },
+        "material_id": {
+          "title": "Material Id",
+          "type": "string"
+        },
+        "asset_id": {
+          "title": "Asset Id",
+          "type": "string"
+        },
+        "width": {
+          "exclusiveMinimum": 0,
+          "title": "Width",
+          "type": "integer"
+        },
+        "height": {
+          "exclusiveMinimum": 0,
+          "title": "Height",
+          "type": "integer"
+        },
+        "metadata": {
+          "additionalProperties": true,
+          "title": "Metadata",
+          "type": "object"
+        }
+      },
+      "required": [
+        "id",
+        "material_id",
+        "asset_id",
+        "width",
+        "height"
+      ],
+      "title": "Frame",
+      "type": "object"
+    },
+    "Material": {
+      "additionalProperties": true,
+      "properties": {
+        "id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]*$",
+          "title": "Id",
+          "type": "string"
+        },
+        "role": {
+          "enum": [
+            "trace",
+            "reference"
+          ],
+          "title": "Role",
+          "type": "string"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "image",
+            "video"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "asset_id": {
+          "title": "Asset Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "role",
+        "name",
+        "kind",
+        "asset_id"
+      ],
+      "title": "Material",
+      "type": "object"
+    },
+    "OmittedVideo": {
+      "additionalProperties": false,
+      "properties": {
+        "asset_id": {
+          "title": "Asset Id",
+          "type": "string"
+        },
+        "material_id": {
+          "title": "Material Id",
+          "type": "string"
+        },
+        "original_name": {
+          "title": "Original Name",
+          "type": "string"
+        },
+        "path": {
+          "title": "Path",
+          "type": "string"
+        },
+        "sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Sha256",
+          "type": "string"
+        },
+        "size": {
+          "minimum": 0,
+          "title": "Size",
+          "type": "integer"
+        },
+        "mime": {
+          "title": "Mime",
+          "type": "string"
+        }
+      },
+      "required": [
+        "asset_id",
+        "material_id",
+        "original_name",
+        "path",
+        "sha256",
+        "size",
+        "mime"
+      ],
+      "title": "OmittedVideo",
+      "type": "object"
+    },
+    "Option": {
+      "additionalProperties": true,
+      "properties": {
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "label": {
+          "title": "Label",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "label"
+      ],
+      "title": "Option",
+      "type": "object"
+    },
+    "Question": {
+      "additionalProperties": true,
+      "properties": {
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "label": {
+          "title": "Label",
+          "type": "string"
+        },
+        "definition": {
+          "title": "Definition",
+          "type": "string"
+        },
+        "help": {
+          "title": "Help",
+          "type": "string"
+        },
+        "type": {
+          "enum": [
+            "single",
+            "multiple",
+            "text",
+            "number"
+          ],
+          "title": "Type",
+          "type": "string"
+        },
+        "options": {
+          "items": {
+            "$ref": "#/$defs/Option"
+          },
+          "title": "Options",
+          "type": "array"
+        },
+        "views": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Views",
+          "type": "array"
+        },
+        "required": {
+          "default": false,
+          "title": "Required",
+          "type": "boolean"
+        },
+        "unit": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Unit"
+        },
+        "reference": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Reference"
+        },
+        "synonyms": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Synonyms",
+          "type": "array"
+        },
+        "sources": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Sources",
+          "type": "array"
+        }
+      },
+      "required": [
+        "id",
+        "label",
+        "definition",
+        "help",
+        "type"
+      ],
+      "title": "Question",
+      "type": "object"
+    },
+    "Region": {
+      "additionalProperties": true,
+      "properties": {
+        "id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]*$",
+          "title": "Id",
+          "type": "string"
+        },
+        "frame_id": {
+          "title": "Frame Id",
+          "type": "string"
+        },
+        "face_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Face Id"
+        },
+        "region_id": {
+          "title": "Region Id",
+          "type": "string"
+        },
+        "rect": {
+          "anyOf": [
+            {
+              "maxItems": 4,
+              "minItems": 4,
+              "prefixItems": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Rect"
+        },
+        "method": {
+          "title": "Method",
+          "type": "string"
+        },
+        "previous_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Previous Id"
+        },
+        "crop_asset_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Crop Asset Id"
+        },
+        "mask_asset_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Mask Asset Id"
+        },
+        "original_mask_asset_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Original Mask Asset Id"
+        },
+        "landmarks_asset_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Landmarks Asset Id"
+        },
+        "side_assignment": {
+          "anyOf": [
+            {
+              "enum": [
+                "left",
+                "right",
+                "midline",
+                "bilateral",
+                "unknown"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Side Assignment"
+        }
+      },
+      "required": [
+        "id",
+        "frame_id",
+        "region_id",
+        "method"
+      ],
+      "title": "Region",
+      "type": "object"
+    },
+    "Report": {
+      "additionalProperties": true,
+      "properties": {
+        "id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]*$",
+          "title": "Id",
+          "type": "string"
+        },
+        "asset_id": {
+          "title": "Asset Id",
+          "type": "string"
+        },
+        "case_revision": {
+          "minimum": 0,
+          "title": "Case Revision",
+          "type": "integer"
+        },
+        "template_version": {
+          "title": "Template Version",
+          "type": "string"
+        },
+        "created_at": {
+          "title": "Created At",
+          "type": "string"
+        },
+        "status": {
+          "title": "Status",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "asset_id",
+        "case_revision",
+        "template_version",
+        "created_at",
+        "status"
+      ],
+      "title": "Report",
+      "type": "object"
+    },
+    "Session": {
+      "additionalProperties": true,
+      "properties": {
+        "id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]*$",
+          "title": "Id",
+          "type": "string"
+        },
+        "examiner": {
+          "title": "Examiner",
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "primary",
+            "review"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "conclusion": {
+          "additionalProperties": true,
+          "title": "Conclusion",
+          "type": "object"
+        },
+        "status": {
+          "default": "draft",
+          "enum": [
+            "draft",
+            "complete"
+          ],
+          "title": "Status",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "examiner",
+        "kind"
+      ],
+      "title": "Session",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "const": "1.0.0",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "locale": {
+      "const": "de_CH",
+      "title": "Locale",
+      "type": "string"
+    },
+    "created_at": {
+      "format": "date-time",
+      "title": "Created At",
+      "type": "string"
+    },
+    "snapshot": {
+      "$ref": "#/$defs/CaseData"
+    },
+    "display": {
+      "additionalProperties": true,
+      "title": "Display",
+      "type": "object"
+    },
+    "files": {
+      "items": {
+        "$ref": "#/$defs/FileEntry"
+      },
+      "maxItems": 20000,
+      "title": "Files",
+      "type": "array"
+    },
+    "omitted_assets": {
+      "items": {
+        "$ref": "#/$defs/OmittedVideo"
+      },
+      "maxItems": 20000,
+      "title": "Omitted Assets",
+      "type": "array"
+    }
+  },
+  "required": [
+    "schema_version",
+    "locale",
+    "created_at",
+    "snapshot",
+    "display",
+    "files",
+    "omitted_assets"
+  ],
+  "title": "Forensischer Gesichtsbildvergleich – Untersuchungspaket",
+  "type": "object",
+  "description": "Schema 1.0.0. JSON in UTF-8. Die Anwendung speichert Ereigniszeiten im ISO-8601-Format mit Zeitzonenoffset."
+}

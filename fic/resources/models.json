@@ -1,0 +1,73 @@
+{
+  "version": "1.0.0",
+  "models": {
+    "yunet": {
+      "name": "YuNet",
+      "revision": "2023mar / OpenCV Zoo f12e12798e8314f7c074a6656816c048dcc95b7a",
+      "filename": "face_detection_yunet_2023mar.onnx",
+      "sha256": "8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4",
+      "bytes": 232589,
+      "source": "https://github.com/opencv/opencv_zoo/tree/f12e12798e8314f7c074a6656816c048dcc95b7a/models/face_detection_yunet",
+      "download": "https://media.githubusercontent.com/media/opencv/opencv_zoo/f12e12798e8314f7c074a6656816c048dcc95b7a/models/face_detection_yunet/face_detection_yunet_2023mar.onnx",
+      "runtime": "OpenCV 4.11.0 FaceDetectorYN (CPU)",
+      "input": "BGR, uint8, 640 × 640, proportional skaliert und mittig mit Nullwerten aufgefüllt. Technischer Schwellwert 0.75, NMS 0.3.",
+      "output": "N × 15: Auswahlrechteck x/y/Breite/Höhe, fünf anatomische Orientierungspunkte, technischer Detektionswert. Anatomische Reihenfolge laut OpenCV rechts/links, Nasenspitze, Mundwinkel rechts/links.",
+      "code_license": "MIT (Modelldatei und Democode im Modellordner), Apache-2.0 (OpenCV)",
+      "weights_license": "MIT laut README des Modellordners",
+      "dataset_terms": "WIDER FACE. Hinweise: http://shuoyang1213.me/WIDERFACE/. Bedingungen für Datensatz und Rechte an enthaltenen Bildern separat prüfen."
+    },
+    "mediapipe": {
+      "name": "MediaPipe Face Landmarker",
+      "revision": "float16/1",
+      "filename": "face_landmarker.task",
+      "sha256": "64184e229b263107bc2b804c6625db1341ff2bb731874b0bcc2fe6544e0bc9ff",
+      "bytes": 3758596,
+      "source": "https://developers.google.com/edge/mediapipe/solutions/vision/face_landmarker",
+      "download": "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task",
+      "runtime": "MediaPipe 0.10.32, IMAGE, CPU",
+      "input": "RGB, uint8, proportional skalierter Bildausschnitt ohne externe Auffüllränder. Interne Modellvorbereitung durch MediaPipe.",
+      "output": "Normierte x/y für 478 Orientierungspunkte bezogen auf den eingegebenen Ausschnitt. Modellinternes z wird ausschliesslich als technischer Wert aufbewahrt. Keine metrische Tiefe. Anatomische Seiten gemäss MediaPipe-Verbindungen unter Annahme einer ungespiegelten Quelle.",
+      "code_license": "Apache-2.0 (MediaPipe-Quellcode)",
+      "weights_license": "Separater Lizenznachweis für die heruntergeladene .task-Datei nicht ermittelt",
+      "dataset_terms": "Bedingungen der Trainingsdaten für diese Modellversion nicht ermittelt"
+    },
+    "bisenet": {
+      "name": "BiSeNet ResNet34",
+      "revision": "weights / GitHub-Asset 328506789 / 313d1f9c9dbcb98fae12babdfea327369722682a",
+      "filename": "resnet34.onnx",
+      "sha256": "5b805bba7b5660ab7070b5a381dcf75e5b3e04199f1e9387232a77a00095102e",
+      "bytes": 93632554,
+      "source": "https://github.com/yakhyo/face-parsing/tree/313d1f9c9dbcb98fae12babdfea327369722682a",
+      "download": "https://github.com/yakhyo/face-parsing/releases/download/weights/resnet34.onnx",
+      "runtime": "ONNX Runtime 1.22.1 (CPUExecutionProvider)",
+      "input": "RGB, 1 × 3 × 512 × 512, float32, NCHW. Lineare Skalierung des Bildausschnitts ohne Auffüllränder. Werte 0 bis 1, pro Kanal normiert mit Mittelwert 0.485/0.456/0.406 und Standardabweichung 0.229/0.224/0.225.",
+      "output": "Erster Ausgabe-Tensor: 1 × 19 × 512 × 512. Index des grössten Logits pro Pixel. Nächster-Nachbar auf den Bildausschnitt zurücktransformiert. Klassennummern entsprechen utils/prepare_labels.py des Modellherstellers.",
+      "code_license": "MIT laut yakhyo/face-parsing",
+      "weights_license": "Separater Lizenznachweis für das Release-Gewicht nicht ermittelt",
+      "dataset_terms": "CelebAMask-HQ ist für nichtkommerzielle Forschung bestimmt und beschränkt die Weitergabe. Keine pauschale Freigabe für forensischen Einsatz oder Gewichtsweitergabe. https://github.com/switchablenorms/CelebAMask-HQ#dataset-agreement",
+      "class_source": "https://github.com/yakhyo/face-parsing/blob/313d1f9c9dbcb98fae12babdfea327369722682a/utils/prepare_labels.py",
+      "classes": [
+        ["background", "Hintergrund"],
+        ["skin", "Gesichtshaut"],
+        ["l_brow", "Augenbrauenmaske, Modellseite links"],
+        ["r_brow", "Augenbrauenmaske, Modellseite rechts"],
+        ["l_eye", "Augenmaske, Modellseite links"],
+        ["r_eye", "Augenmaske, Modellseite rechts"],
+        ["eye_g", "Brille"],
+        ["l_ear", "Ohrmuschelmaske, Modellseite links"],
+        ["r_ear", "Ohrmuschelmaske, Modellseite rechts"],
+        ["ear_r", "Ohrschmuck"],
+        ["nose", "Nasenmaske"],
+        ["mouth", "Mundöffnung"],
+        ["u_lip", "Maske des sichtbaren Oberlippenrots"],
+        ["l_lip", "Maske des sichtbaren Unterlippenrots"],
+        ["neck", "Hals"],
+        ["neck_l", "Halsschmuck"],
+        ["cloth", "Kleidung"],
+        ["hair", "Haar"],
+        ["hat", "Kopfbedeckung"]
+      ],
+      "side_convention": "Die mit l_/r_ bezeichneten Klassen entsprachen im ungespiegelten Frontalbild des Integrationstests links/rechts der abgebildeten Person. Die Modellseiten bestätigen die anatomische Seite einer unbekannt gespiegelten Quelle nicht."
+    }
+  }
+}

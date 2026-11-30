@@ -1,0 +1,1366 @@
+{
+  "version": "1.0.0",
+  "label": "Demonstrationskatalog",
+  "description": "Dieser Demonstrationskatalog enthält Beispiele für Merkmalsbeschreibungen. Er ist weder eine offizielle ENFSI-Merkmalsliste noch eine freigegebene institutseigene Arbeitsanweisung. Anatomische Seiten beziehen sich auf die abgebildete Person.",
+  "sources": {
+    "for": "https://www.for-zh.ch/fachbereiche/visuelle-personenidentifizierung-vip/",
+    "agib": "https://bildidentifikation.de/agib-bildidentifikation-2/",
+    "lid": "https://www.egms.de/static/de/meetings/dgpraec2016/16dgpraec101.shtml",
+    "lip": "https://tales.nmc.unibas.ch/de/histology-12/haut-und-anhangsorgane-anatomische-mikroskopie-49/lip-1858",
+    "hno": "https://hno.uk-essen.de/wp-content/uploads/2022/11/Skript-vorklinischer-U-Kurs.pdf",
+    "usz": "https://www.usz.ch/fachbereich/zentrum-interdisziplinaere-craniofaziale-chirurgie/angebot/chirurgischer-behandlungsplan-bei-lippen-kiefer-gaumenspalten/"
+  },
+  "scale": [],
+  "regions": [
+    {
+      "id": "overall",
+      "label": "Gesamtgesicht",
+      "side": "bilateral",
+      "definition": "Sichtbare Ausdehnung des Gesichts mitsamt seitlicher Begrenzung und Kinn.",
+      "sources": [
+        "for",
+        "agib"
+      ],
+      "questions": [
+        {
+          "id": "face_outline",
+          "label": "Gesichtsumriss",
+          "definition": "Sichtbare äussere Begrenzung des Gesichts in der angegebenen Ansicht.",
+          "help": "Beschreiben Sie die sichtbare Struktur und dokumentieren Sie Einschränkungen im Befund.",
+          "type": "text",
+          "options": [],
+          "views": [
+            "front",
+            "oblique",
+            "profile"
+          ],
+          "required": false,
+          "sources": [
+            "for",
+            "agib"
+          ]
+        },
+        {
+          "id": "proportions",
+          "label": "Gesichtsproportionen",
+          "definition": "Verhältnisse eindeutig benannter sichtbarer Gesichtsabschnitte in einer vergleichbaren Ansicht.",
+          "help": "Beschreiben Sie die sichtbare Struktur und dokumentieren Sie Einschränkungen im Befund.",
+          "type": "text",
+          "options": [],
+          "views": [
+            "front",
+            "oblique",
+            "profile"
+          ],
+          "required": false,
+          "sources": [
+            "for",
+            "agib"
+          ]
+        },
+        {
+          "id": "jawline",
+          "label": "Unterkieferkontur",
+          "definition": "Sichtbarer Verlauf der seitlichen und unteren Unterkieferbegrenzung.",
+          "help": "Beschreiben Sie die sichtbare Struktur und dokumentieren Sie Einschränkungen im Befund.",
+          "type": "text",
+          "options": [],
+          "views": [
+            "front",
+            "oblique",
+            "profile"
+          ],
+          "required": false,
+          "sources": [
+            "for",
+            "agib"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "forehead",
+      "label": "Stirn und Haaransatz",
+      "side": "bilateral",
+      "definition": "Bereich zwischen Augenbrauen und vorderem Haaransatz.",
+      "sources": [
+        "for",
+        "agib"
+      ],
+      "questions": [
+        {
+          "id": "forehead_contour",
+          "label": "Stirnkontur",
+          "definition": "Sichtbare Begrenzung der Stirn in der angegebenen Ansicht.",
+          "help": "Beschreiben Sie die sichtbare Struktur und dokumentieren Sie Einschränkungen im Befund.",
+          "type": "text",
+          "options": [],
+          "views": [
+            "front",
+            "oblique",
+            "profile"
+          ],
+          "required": false,
+          "sources": [
+            "for",
+            "agib"
+          ]
+        },
+        {
+          "id": "hairline",
+          "label": "Verlauf des Haaransatzes",
+          "definition": "Übergang von der Stirn zur sichtbaren Kopfbehaarung.",
+          "help": "Beschreiben Sie die sichtbare Struktur und dokumentieren Sie Einschränkungen im Befund.",
+          "type": "text",
+          "options": [],
+          "views": [
+            "front",
+            "oblique",
+            "profile"
+          ],
+          "required": false,
+          "sources": [
+            "for",
+            "agib"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "brow_left",
+      "label": "Linke Augenbraue",
+      "side": "left",
+      "definition": "Sichtbare Augenbraue auf der anatomisch linken Seite.",
+      "sources": [
+        "for"
+      ],
+      "questions": [
+        {
+          "id": "course",
+          "label": "Brauenverlauf",
+          "definition": "Verlauf der sichtbaren Augenbraue vom nasalen zum seitlichen Ende.",
+          "help": "Beschreiben Sie die sichtbare Struktur und dokumentieren Sie Einschränkungen im Befund.",
+          "type": "text",
+          "options": [],
+          "views": [
+            "front",
+            "oblique"
+          ],
+          "required": false,
+          "sources": [
+            "for"
+          ]
+        },
+        {
+          "id": "density",
+          "label": "Brauendichte",
+          "definition": "Sichtbarer Haarbesatz innerhalb der erkennbaren Brauenkontur.",
+          "help": "Beschreiben Sie die sichtbare Struktur und dokumentieren Sie Einschränkungen im Befund.",
+          "type": "text",
+          "options": [],
+          "views": [
+            "front",
+            "oblique"
+          ],
+          "required": false,
+          "sources": [
+            "for"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "brow_right",
+      "label": "Rechte Augenbraue",
+      "side": "right",
+      "definition": "Sichtbare Augenbraue auf der anatomisch rechten Seite.",
+      "sources": [
+        "for"
+      ],
+      "questions": [
+        {
+          "id": "course",
+          "label": "Brauenverlauf",
+          "definition": "Verlauf der sichtbaren Augenbraue vom nasalen zum seitlichen Ende.",
+          "help": "Beschreiben Sie die sichtbare Struktur und dokumentieren Sie Einschränkungen im Befund.",
+          "type": "text",
+          "options": [],
+          "views": [
+            "front",
+            "oblique"
+          ],
+          "required": false,
+          "sources": [
+            "for"
+          ]
+        },
+        {
+          "id": "density",
+          "label": "Brauendichte",
+          "definition": "Sichtbarer Haarbesatz innerhalb der erkennbaren Brauenkontur.",
+          "help": "Beschreiben Sie die sichtbare Struktur und dokumentieren Sie Einschränkungen im Befund.",
+          "type": "text",
+          "options": [],
+          "views": [
+            "front",
+            "oblique"
+          ],
+          "required": false,
+          "sources": [
+            "for"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "eye_left",
+      "label": "Linke Augenregion",
+      "side": "left",
+      "definition": "Bereich der Lider, Lidspalte und Augenwinkel auf der anatomisch linken Seite.",
+      "sources": [
+        "lid"
+      ],
+      "questions": [
+        {
+          "id": "palpebral_fissure",
+          "label": "Lidspalte",
+          "definition": "Sichtbare Öffnung zwischen Oberlidrand und Unterlidrand.",
+          "help": "Beurteilen Sie in geeigneter Frontalansicht die Verbindungslinie der beiden Augenwinkel. Verwenden Sie die horizontale Bildachse erst nach Kontrolle der Kopfneigung.",
+          "type": "single",
+          "options": [
+            {
+              "id": "rising",
+              "label": "Zum äusseren Augenwinkel ansteigend"
+            },
+            {
+              "id": "level",
+              "label": "Auf gleicher Höhe"
+            },
+            {
+              "id": "falling",
+              "label": "Zum äusseren Augenwinkel abfallend"
+            },
+            {
+              "id": "other",
+              "label": "Sonstige"
+            },
+            {
+              "id": "not_visible",
+              "label": "Nicht erkennbar"
+            },
+            {
+              "id": "absent",
+              "label": "Nicht vorhanden"
+            }
+          ],
+          "views": [
+            "front",
+            "oblique",
+            "detail"
+          ],
+          "required": false,
+          "sources": [
+            "lid"
+          ]
+        },
+        {
+          "id": "upper_eyelid",
+          "label": "Oberlid",
+          "definition": "Oberes bewegliches Augenlid.",
+          "help": "Beschreiben Sie die sichtbare Struktur und dokumentieren Sie Einschränkungen im Befund.",
+          "type": "text",
+          "options": [],
+          "views": [
+            "front",
+            "oblique",
+            "detail"
+          ],
+          "required": false,
+          "sources": [
+            "lid"
+          ]
+        },
+        {
+          "id": "lower_eyelid",
+          "label": "Unterlid",
+          "definition": "Unteres Augenlid.",
+          "help": "Beschreiben Sie die sichtbare Struktur und dokumentieren Sie Einschränkungen im Befund.",
+          "type": "text",
+          "options": [],
+          "views": [
+            "front",
+            "oblique",
+            "detail"
+          ],
+          "required": false,
+          "sources": [
+            "lid"
+          ]
+        },
+        {
+          "id": "upper_eyelid_margin",
+          "label": "Oberlidrand",
+          "definition": "Freier Rand des Oberlids zur Lidspalte.",
+          "help": "Beschreiben Sie die sichtbare Struktur und dokumentieren Sie Einschränkungen im Befund.",
+          "type": "text",
+          "options": [],
+          "views": [
+            "front",
+            "oblique",
+            "detail"
+          ],
+          "required": false,
+          "sources": [
+            "lid"
+          ]
+        },
+        {
+          "id": "lower_eyelid_margin",
+          "label": "Unterlidrand",
+          "definition": "Freier Rand des Unterlids zur Lidspalte.",
+          "help": "Beschreiben Sie die sichtbare Struktur und dokumentieren Sie Einschränkungen im Befund.",
+          "type": "text",
+          "options": [],
+          "views": [
+            "front",
+            "oblique",
+            "detail"
+          ],
+          "required": false,
+          "sources": [
+            "lid"
+          ]
+        },
+        {
+          "id": "upper_lid_fold",
+          "label": "Oberlidfalte",
+          "definition": "Hautfalte oberhalb des Oberlidrands.",
+          "help": "Beschreiben Sie die sichtbare Struktur und dokumentieren Sie Einschränkungen im Befund.",
+          "type": "text",
+          "options": [],
+          "views": [
+            "front",
+            "oblique",
+            "detail"
+          ],
+          "required": false,
+          "sources": [
+            "lid"
+          ]
+        },
+        {
+          "id": "inner_canthus",
+          "label": "Innerer Augenwinkel",
+          "definition": "Nasenwärts gelegener Übergang zwischen Oberlidrand und Unterlidrand.",
+          "help": "Beschreiben Sie die sichtbare Struktur und dokumentieren Sie Einschränkungen im Befund.",
+          "type": "text",
+          "options": [],
+          "views": [
+            "front",
+            "oblique",
+            "detail"
+          ],
+          "required": false,
+          "sources": [
+            "lid"
+          ]
+        },
+        {
+          "id": "outer_canthus",
+          "label": "Äusserer Augenwinkel",
+          "definition": "Schläfenwärts gelegener Übergang zwischen Oberlidrand und Unterlidrand.",
+          "help": "Beschreiben Sie die sichtbare Struktur und dokumentieren Sie Einschränkungen im Befund.",
+          "type": "text",
+          "options": [],
+          "views": [
+            "front",
+            "oblique",
+            "detail"
+          ],
+          "required": false,
+          "sources": [
+            "lid"
+          ]
+        },
+        {
+          "id": "fissure_length",
+          "label": "Lidspaltenlänge im Bildraum",
+          "definition": "Geradliniger Abstand zwischen innerem und äusserem Augenwinkel im unveränderten Basisbild.",
+          "help": "Nur manuell ermittelte Bildpixel eintragen. Die Kopfstellung und die Bildauflösung beeinflussen den Wert.",
+          "type": "number",
+          "options": [],
+          "views": [
+            "front",
+            "oblique",
+            "detail"
+          ],
+          "required": false,
+          "sources": [
+            "lid"
+          ],
+          "unit": "px",
+          "reference": "Vollaufgelöstes Basisbild, Abstand zwischen den beiden Augenwinkeln"
+        }
+      ]
+    },
+    {
+      "id": "eye_right",
+      "label": "Rechte Augenregion",
+      "side": "right",
+      "definition": "Bereich der Lider, Lidspalte und Augenwinkel auf der anatomisch rechten Seite.",
+      "sources": [
+        "lid"
+      ],
+      "questions": [
+        {
+          "id": "palpebral_fissure",
+          "label": "Lidspalte",
+          "definition": "Sichtbare Öffnung zwischen Oberlidrand und Unterlidrand.",
+          "help": "Beurteilen Sie in geeigneter Frontalansicht die Verbindungslinie der beiden Augenwinkel. Verwenden Sie die horizontale Bildachse erst nach Kontrolle der Kopfneigung.",
+          "type": "single",
+          "options": [
+            {
+              "id": "rising",
+              "label": "Zum äusseren Augenwinkel ansteigend"
+            },
+            {
+              "id": "level",
+              "label": "Auf gleicher Höhe"
+            },
+            {
+              "id": "falling",
+              "label": "Zum äusseren Augenwinkel abfallend"
+            },
+            {
+              "id": "other",
+              "label": "Sonstige"
+            },
+            {
+              "id": "not_visible",
+              "label": "Nicht erkennbar"
+            },
+            {
+              "id": "absent",
+              "label": "Nicht vorhanden"
+            }
+          ],
+          "views": [
+            "front",
+            "oblique",
+            "detail"
+          ],
+          "required": false,
+          "sources": [
+            "lid"
+          ]
+        },
+        {
+          "id": "upper_eyelid",
+          "label": "Oberlid",
+          "definition": "Oberes bewegliches Augenlid.",
+          "help": "Beschreiben Sie die sichtbare Struktur und dokumentieren Sie Einschränkungen im Befund.",
+          "type": "text",
+          "options": [],
+          "views": [
+            "front",
+            "oblique",
+            "detail"
+          ],
+          "required": false,
+          "sources": [
+            "lid"
+          ]
+        },
+        {
+          "id": "lower_eyelid",
+          "label": "Unterlid",
+          "definition": "Unteres Augenlid.",
+          "help": "Beschreiben Sie die sichtbare Struktur und dokumentieren Sie Einschränkungen im Befund.",
+          "type": "text",
+          "options": [],
+          "views": [
+            "front",
+            "oblique",
+            "detail"
+          ],
+          "required": false,
+          "sources": [
+            "lid"
+          ]
+        },
+        {
+          "id": "upper_eyelid_margin",
+          "label": "Oberlidrand",
+          "definition": "Freier Rand des Oberlids zur Lidspalte.",
+          "help": "Beschreiben Sie die sichtbare Struktur und dokumentieren Sie Einschränkungen im Befund.",
+          "type": "text",
+          "options": [],
+          "views": [
+            "front",
+            "oblique",
+            "detail"
+          ],
+          "required": false,
+          "sources": [
+            "lid"
+          ]
+        },
+        {
+          "id": "lower_eyelid_margin",
+          "label": "Unterlidrand",
+          "definition": "Freier Rand des Unterlids zur Lidspalte.",
+          "help": "Beschreiben Sie die sichtbare Struktur und dokumentieren Sie Einschränkungen im Befund.",
+          "type": "text",
+          "options": [],
+          "views": [
+            "front",
+            "oblique",
+            "detail"
+          ],
+          "required": false,
+          "sources": [
+            "lid"
+          ]
+        },
+        {
+          "id": "upper_lid_fold",
+          "label": "Oberlidfalte",
+          "definition": "Hautfalte oberhalb des Oberlidrands.",
+          "help": "Beschreiben Sie die sichtbare Struktur und dokumentieren Sie Einschränkungen im Befund.",
+          "type": "text",
+          "options": [],
+          "views": [
+            "front",
+            "oblique",
+            "detail"
+          ],
+          "required": false,
+          "sources": [
+            "lid"
+          ]
+        },
+        {
+          "id": "inner_canthus",
+          "label": "Innerer Augenwinkel",
+          "definition": "Nasenwärts gelegener Übergang zwischen Oberlidrand und Unterlidrand.",
+          "help": "Beschreiben Sie die sichtbare Struktur und dokumentieren Sie Einschränkungen im Befund.",
+          "type": "text",
+          "options": [],
+          "views": [
+            "front",
+            "oblique",
+            "detail"
+          ],
+          "required": false,
+          "sources": [
+            "lid"
+          ]
+        },
+        {
+          "id": "outer_canthus",
+          "label": "Äusserer Augenwinkel",
+          "definition": "Schläfenwärts gelegener Übergang zwischen Oberlidrand und Unterlidrand.",
+          "help": "Beschreiben Sie die sichtbare Struktur und dokumentieren Sie Einschränkungen im Befund.",
+          "type": "text",
+          "options": [],
+          "views": [
+            "front",
+            "oblique",
+            "detail"
+          ],
+          "required": false,
+          "sources": [
+            "lid"
+          ]
+        },
+        {
+          "id": "fissure_length",
+          "label": "Lidspaltenlänge im Bildraum",
+          "definition": "Geradliniger Abstand zwischen innerem und äusserem Augenwinkel im unveränderten Basisbild.",
+          "help": "Nur manuell ermittelte Bildpixel eintragen. Die Kopfstellung und die Bildauflösung beeinflussen den Wert.",
+          "type": "number",
+          "options": [],
+          "views": [
+            "front",
+            "oblique",
+            "detail"
+          ],
+          "required": false,
+          "sources": [
+            "lid"
+          ],
+          "unit": "px",
+          "reference": "Vollaufgelöstes Basisbild, Abstand zwischen den beiden Augenwinkeln"
+        }
+      ]
+    },
+    {
+      "id": "nose",
+      "label": "Nase",
+      "side": "midline",
+      "definition": "Erhobener Bereich der äusseren Nase einschliesslich Nasenflügel und Nasensteg.",
+      "sources": [
+        "hno"
+      ],
+      "questions": [
+        {
+          "id": "root",
+          "label": "Nasenwurzel",
+          "definition": "Oberer Ansatz der äusseren Nase zwischen der Stirn und dem Nasenrücken.",
+          "help": "Beschreiben Sie die sichtbare Struktur und dokumentieren Sie Einschränkungen im Befund.",
+          "type": "text",
+          "options": [],
+          "views": [
+            "front",
+            "oblique",
+            "profile",
+            "below"
+          ],
+          "required": false,
+          "sources": [
+            "hno"
+          ]
+        },
+        {
+          "id": "dorsum",
+          "label": "Nasenrückenform im Profil",
+          "definition": "Sichtbarer Verlauf des Nasenrückens zwischen Nasenwurzel und Nasenspitze in Profilansicht.",
+          "help": "Beurteilen Sie den Verlauf in einer geeigneten Profilansicht. Dokumentieren Sie die betrachtete Seite und verdeckte Abschnitte.",
+          "type": "single",
+          "options": [
+            {
+              "id": "straight",
+              "label": "Gerade"
+            },
+            {
+              "id": "convex",
+              "label": "Konvex"
+            },
+            {
+              "id": "concave",
+              "label": "Konkav"
+            },
+            {
+              "id": "wavy",
+              "label": "Wellig"
+            },
+            {
+              "id": "other",
+              "label": "Sonstige"
+            },
+            {
+              "id": "not_visible",
+              "label": "Nicht erkennbar"
+            },
+            {
+              "id": "absent",
+              "label": "Nicht vorhanden"
+            }
+          ],
+          "views": [
+            "profile"
+          ],
+          "required": false,
+          "sources": [
+            "hno"
+          ]
+        },
+        {
+          "id": "tip",
+          "label": "Nasenspitze",
+          "definition": "Äusserer vorderster Bereich der Nase.",
+          "help": "Beschreiben Sie die sichtbare Struktur und dokumentieren Sie Einschränkungen im Befund.",
+          "type": "text",
+          "options": [],
+          "views": [
+            "front",
+            "oblique",
+            "profile",
+            "below"
+          ],
+          "required": false,
+          "sources": [
+            "hno"
+          ]
+        },
+        {
+          "id": "ala_left",
+          "label": "Linker Nasenflügel",
+          "definition": "Sichtbare seitliche Begrenzung des anatomisch linken Nasenlochs.",
+          "help": "Beschreiben Sie die sichtbare Struktur und dokumentieren Sie Einschränkungen im Befund.",
+          "type": "text",
+          "options": [],
+          "views": [
+            "front",
+            "oblique",
+            "profile",
+            "below"
+          ],
+          "required": false,
+          "sources": [
+            "hno"
+          ]
+        },
+        {
+          "id": "ala_right",
+          "label": "Rechter Nasenflügel",
+          "definition": "Sichtbare seitliche Begrenzung des anatomisch rechten Nasenlochs.",
+          "help": "Beschreiben Sie die sichtbare Struktur und dokumentieren Sie Einschränkungen im Befund.",
+          "type": "text",
+          "options": [],
+          "views": [
+            "front",
+            "oblique",
+            "profile",
+            "below"
+          ],
+          "required": false,
+          "sources": [
+            "hno"
+          ]
+        },
+        {
+          "id": "nostril_left",
+          "label": "Linkes Nasenloch",
+          "definition": "Anatomisch linke Nasenöffnung in einer geeigneten Ansicht.",
+          "help": "Beschreiben Sie die sichtbare Struktur und dokumentieren Sie Einschränkungen im Befund.",
+          "type": "text",
+          "options": [],
+          "views": [
+            "front",
+            "oblique",
+            "profile",
+            "below"
+          ],
+          "required": false,
+          "sources": [
+            "hno"
+          ]
+        },
+        {
+          "id": "nostril_right",
+          "label": "Rechtes Nasenloch",
+          "definition": "Anatomisch rechte Nasenöffnung in einer geeigneten Ansicht.",
+          "help": "Beschreiben Sie die sichtbare Struktur und dokumentieren Sie Einschränkungen im Befund.",
+          "type": "text",
+          "options": [],
+          "views": [
+            "front",
+            "oblique",
+            "profile",
+            "below"
+          ],
+          "required": false,
+          "sources": [
+            "hno"
+          ]
+        },
+        {
+          "id": "columella",
+          "label": "Nasensteg (Columella)",
+          "definition": "Sichtbarer Steg zwischen den Nasenlöchern.",
+          "help": "Beschreiben Sie die sichtbare Struktur und dokumentieren Sie Einschränkungen im Befund.",
+          "type": "text",
+          "options": [],
+          "views": [
+            "front",
+            "oblique",
+            "profile",
+            "below"
+          ],
+          "required": false,
+          "sources": [
+            "hno"
+          ],
+          "synonyms": [
+            "Columella"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "mouth",
+      "label": "Mundregion",
+      "side": "midline",
+      "definition": "Bereich um die Mundöffnung einschliesslich Lippen und Philtrum.",
+      "sources": [
+        "lip",
+        "usz",
+        "hno"
+      ],
+      "questions": [
+        {
+          "id": "oral_fissure",
+          "label": "Mundspalte",
+          "definition": "Sichtbare Trennlinie oder Öffnung zwischen Oberlippe und Unterlippe.",
+          "help": "Beschreiben Sie die sichtbare Struktur und dokumentieren Sie Einschränkungen im Befund.",
+          "type": "text",
+          "options": [],
+          "views": [
+            "front",
+            "oblique",
+            "detail"
+          ],
+          "required": false,
+          "sources": [
+            "lip",
+            "usz",
+            "hno"
+          ]
+        },
+        {
+          "id": "corners",
+          "label": "Mundwinkel",
+          "definition": "Seitliche Übergänge zwischen Oberlippe und Unterlippe.",
+          "help": "Beschreiben Sie die sichtbare Struktur und dokumentieren Sie Einschränkungen im Befund.",
+          "type": "text",
+          "options": [],
+          "views": [
+            "front",
+            "oblique",
+            "detail"
+          ],
+          "required": false,
+          "sources": [
+            "lip",
+            "usz",
+            "hno"
+          ]
+        },
+        {
+          "id": "upper_lip",
+          "label": "Oberlippe",
+          "definition": "Oberer anatomischer Lippenabschnitt einschliesslich Hautanteil und Oberlippenrot.",
+          "help": "Beschreiben Sie die sichtbare Struktur und dokumentieren Sie Einschränkungen im Befund.",
+          "type": "text",
+          "options": [],
+          "views": [
+            "front",
+            "oblique",
+            "detail"
+          ],
+          "required": false,
+          "sources": [
+            "lip",
+            "usz",
+            "hno"
+          ]
+        },
+        {
+          "id": "lower_lip",
+          "label": "Unterlippe",
+          "definition": "Unterer anatomischer Lippenabschnitt einschliesslich Hautanteil und Unterlippenrot.",
+          "help": "Beschreiben Sie die sichtbare Struktur und dokumentieren Sie Einschränkungen im Befund.",
+          "type": "text",
+          "options": [],
+          "views": [
+            "front",
+            "oblique",
+            "detail"
+          ],
+          "required": false,
+          "sources": [
+            "lip",
+            "usz",
+            "hno"
+          ]
+        },
+        {
+          "id": "upper_vermilion",
+          "label": "Oberlippenrot",
+          "definition": "Sichtbarer Lippenrotanteil der Oberlippe.",
+          "help": "Beschreiben Sie die sichtbare Struktur und dokumentieren Sie Einschränkungen im Befund.",
+          "type": "text",
+          "options": [],
+          "views": [
+            "front",
+            "oblique",
+            "detail"
+          ],
+          "required": false,
+          "sources": [
+            "lip",
+            "usz",
+            "hno"
+          ]
+        },
+        {
+          "id": "lower_vermilion",
+          "label": "Unterlippenrot",
+          "definition": "Sichtbarer Lippenrotanteil der Unterlippe.",
+          "help": "Beschreiben Sie die sichtbare Struktur und dokumentieren Sie Einschränkungen im Befund.",
+          "type": "text",
+          "options": [],
+          "views": [
+            "front",
+            "oblique",
+            "detail"
+          ],
+          "required": false,
+          "sources": [
+            "lip",
+            "usz",
+            "hno"
+          ]
+        },
+        {
+          "id": "vermilion_border",
+          "label": "Lippenrotgrenze",
+          "definition": "Übergang zwischen Lippenrot und angrenzender Haut.",
+          "help": "Beschreiben Sie die sichtbare Struktur und dokumentieren Sie Einschränkungen im Befund.",
+          "type": "text",
+          "options": [],
+          "views": [
+            "front",
+            "oblique",
+            "detail"
+          ],
+          "required": false,
+          "sources": [
+            "lip",
+            "usz",
+            "hno"
+          ]
+        },
+        {
+          "id": "philtrum",
+          "label": "Philtrum",
+          "definition": "Mittige Rinne zwischen Nasensteg und oberer Lippenrotgrenze.",
+          "help": "Beschreiben Sie die sichtbare Struktur und dokumentieren Sie Einschränkungen im Befund.",
+          "type": "text",
+          "options": [],
+          "views": [
+            "front",
+            "oblique",
+            "detail"
+          ],
+          "required": false,
+          "sources": [
+            "lip",
+            "usz",
+            "hno"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "cheek_left",
+      "label": "Linke Wange",
+      "side": "left",
+      "definition": "Lateraler Gesichtsbereich auf der anatomisch linken Seite.",
+      "sources": [
+        "for"
+      ],
+      "questions": [
+        {
+          "id": "contour",
+          "label": "Wangenkontur",
+          "definition": "Sichtbare Begrenzung der Wange in der angegebenen Ansicht.",
+          "help": "Beschreiben Sie die sichtbare Struktur und dokumentieren Sie Einschränkungen im Befund.",
+          "type": "text",
+          "options": [],
+          "views": [
+            "front",
+            "oblique",
+            "profile"
+          ],
+          "required": false,
+          "sources": [
+            "for"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "cheek_right",
+      "label": "Rechte Wange",
+      "side": "right",
+      "definition": "Lateraler Gesichtsbereich auf der anatomisch rechten Seite.",
+      "sources": [
+        "for"
+      ],
+      "questions": [
+        {
+          "id": "contour",
+          "label": "Wangenkontur",
+          "definition": "Sichtbare Begrenzung der Wange in der angegebenen Ansicht.",
+          "help": "Beschreiben Sie die sichtbare Struktur und dokumentieren Sie Einschränkungen im Befund.",
+          "type": "text",
+          "options": [],
+          "views": [
+            "front",
+            "oblique",
+            "profile"
+          ],
+          "required": false,
+          "sources": [
+            "for"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "chin",
+      "label": "Kinn",
+      "side": "midline",
+      "definition": "Vorderer unterer Gesichtsbereich unterhalb der Mundregion.",
+      "sources": [
+        "for"
+      ],
+      "questions": [
+        {
+          "id": "contour",
+          "label": "Kinnkontur",
+          "definition": "Sichtbare Begrenzung des Kinns in der angegebenen Ansicht.",
+          "help": "Beschreiben Sie die sichtbare Struktur und dokumentieren Sie Einschränkungen im Befund.",
+          "type": "text",
+          "options": [],
+          "views": [
+            "front",
+            "oblique",
+            "profile"
+          ],
+          "required": false,
+          "sources": [
+            "for"
+          ]
+        },
+        {
+          "id": "crease",
+          "label": "Kinnfurche",
+          "definition": "Sichtbare Einziehung am Kinn. Halten Sie Lage und Verlauf fest.",
+          "help": "Beschreiben Sie die sichtbare Struktur und dokumentieren Sie Einschränkungen im Befund.",
+          "type": "text",
+          "options": [],
+          "views": [
+            "front",
+            "oblique",
+            "profile"
+          ],
+          "required": false,
+          "sources": [
+            "for"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ear_left",
+      "label": "Linke Ohrmuschel",
+      "side": "left",
+      "definition": "Äusserer sichtbarer Ohranteil auf der anatomisch linken Seite.",
+      "sources": [
+        "hno"
+      ],
+      "questions": [
+        {
+          "id": "helix",
+          "label": "Helix",
+          "definition": "Äusserer umgeschlagener Rand der Ohrmuschel.",
+          "help": "Beschreiben Sie die sichtbare Struktur und dokumentieren Sie Einschränkungen im Befund.",
+          "type": "text",
+          "options": [],
+          "views": [
+            "profile",
+            "oblique",
+            "detail"
+          ],
+          "required": false,
+          "sources": [
+            "hno"
+          ]
+        },
+        {
+          "id": "anthelix",
+          "label": "Anthelix",
+          "definition": "Bogenförmige Erhebung innerhalb der Helix.",
+          "help": "Beschreiben Sie die sichtbare Struktur und dokumentieren Sie Einschränkungen im Befund.",
+          "type": "text",
+          "options": [],
+          "views": [
+            "profile",
+            "oblique",
+            "detail"
+          ],
+          "required": false,
+          "sources": [
+            "hno"
+          ],
+          "synonyms": [
+            "Antihelix"
+          ]
+        },
+        {
+          "id": "tragus",
+          "label": "Tragus",
+          "definition": "Knorpelvorsprung vor dem äusseren Gehörgang.",
+          "help": "Beschreiben Sie die sichtbare Struktur und dokumentieren Sie Einschränkungen im Befund.",
+          "type": "text",
+          "options": [],
+          "views": [
+            "profile",
+            "oblique",
+            "detail"
+          ],
+          "required": false,
+          "sources": [
+            "hno"
+          ]
+        },
+        {
+          "id": "antitragus",
+          "label": "Antitragus",
+          "definition": "Dem Tragus gegenüberliegender Vorsprung oberhalb des Ohrläppchens.",
+          "help": "Beschreiben Sie die sichtbare Struktur und dokumentieren Sie Einschränkungen im Befund.",
+          "type": "text",
+          "options": [],
+          "views": [
+            "profile",
+            "oblique",
+            "detail"
+          ],
+          "required": false,
+          "sources": [
+            "hno"
+          ]
+        },
+        {
+          "id": "lobule",
+          "label": "Ohrläppchen",
+          "definition": "Unterer weicher Abschnitt der Ohrmuschel.",
+          "help": "Beschreiben Sie die sichtbare Struktur und dokumentieren Sie Einschränkungen im Befund.",
+          "type": "text",
+          "options": [],
+          "views": [
+            "profile",
+            "oblique",
+            "detail"
+          ],
+          "required": false,
+          "sources": [
+            "hno"
+          ]
+        },
+        {
+          "id": "concha",
+          "label": "Ohrmuschelvertiefung (Concha)",
+          "definition": "Vertiefung der Ohrmuschel vor dem Eingang zum äusseren Gehörgang.",
+          "help": "Beschreiben Sie die sichtbare Struktur und dokumentieren Sie Einschränkungen im Befund.",
+          "type": "text",
+          "options": [],
+          "views": [
+            "profile",
+            "oblique",
+            "detail"
+          ],
+          "required": false,
+          "sources": [
+            "hno"
+          ],
+          "synonyms": [
+            "Concha"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ear_right",
+      "label": "Rechte Ohrmuschel",
+      "side": "right",
+      "definition": "Äusserer sichtbarer Ohranteil auf der anatomisch rechten Seite.",
+      "sources": [
+        "hno"
+      ],
+      "questions": [
+        {
+          "id": "helix",
+          "label": "Helix",
+          "definition": "Äusserer umgeschlagener Rand der Ohrmuschel.",
+          "help": "Beschreiben Sie die sichtbare Struktur und dokumentieren Sie Einschränkungen im Befund.",
+          "type": "text",
+          "options": [],
+          "views": [
+            "profile",
+            "oblique",
+            "detail"
+          ],
+          "required": false,
+          "sources": [
+            "hno"
+          ]
+        },
+        {
+          "id": "anthelix",
+          "label": "Anthelix",
+          "definition": "Bogenförmige Erhebung innerhalb der Helix.",
+          "help": "Beschreiben Sie die sichtbare Struktur und dokumentieren Sie Einschränkungen im Befund.",
+          "type": "text",
+          "options": [],
+          "views": [
+            "profile",
+            "oblique",
+            "detail"
+          ],
+          "required": false,
+          "sources": [
+            "hno"
+          ],
+          "synonyms": [
+            "Antihelix"
+          ]
+        },
+        {
+          "id": "tragus",
+          "label": "Tragus",
+          "definition": "Knorpelvorsprung vor dem äusseren Gehörgang.",
+          "help": "Beschreiben Sie die sichtbare Struktur und dokumentieren Sie Einschränkungen im Befund.",
+          "type": "text",
+          "options": [],
+          "views": [
+            "profile",
+            "oblique",
+            "detail"
+          ],
+          "required": false,
+          "sources": [
+            "hno"
+          ]
+        },
+        {
+          "id": "antitragus",
+          "label": "Antitragus",
+          "definition": "Dem Tragus gegenüberliegender Vorsprung oberhalb des Ohrläppchens.",
+          "help": "Beschreiben Sie die sichtbare Struktur und dokumentieren Sie Einschränkungen im Befund.",
+          "type": "text",
+          "options": [],
+          "views": [
+            "profile",
+            "oblique",
+            "detail"
+          ],
+          "required": false,
+          "sources": [
+            "hno"
+          ]
+        },
+        {
+          "id": "lobule",
+          "label": "Ohrläppchen",
+          "definition": "Unterer weicher Abschnitt der Ohrmuschel.",
+          "help": "Beschreiben Sie die sichtbare Struktur und dokumentieren Sie Einschränkungen im Befund.",
+          "type": "text",
+          "options": [],
+          "views": [
+            "profile",
+            "oblique",
+            "detail"
+          ],
+          "required": false,
+          "sources": [
+            "hno"
+          ]
+        },
+        {
+          "id": "concha",
+          "label": "Ohrmuschelvertiefung (Concha)",
+          "definition": "Vertiefung der Ohrmuschel vor dem Eingang zum äusseren Gehörgang.",
+          "help": "Beschreiben Sie die sichtbare Struktur und dokumentieren Sie Einschränkungen im Befund.",
+          "type": "text",
+          "options": [],
+          "views": [
+            "profile",
+            "oblique",
+            "detail"
+          ],
+          "required": false,
+          "sources": [
+            "hno"
+          ],
+          "synonyms": [
+            "Concha"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "special",
+      "label": "Besondere Merkmale",
+      "side": "bilateral",
+      "definition": "Sichtbare Besonderheiten mit dokumentierter Position und geeignetem Bildbezug.",
+      "sources": [
+        "agib"
+      ],
+      "questions": [
+        {
+          "id": "types",
+          "label": "Art sichtbarer Besonderheiten",
+          "definition": "Neutral beschriebene sichtbare Unterschiede der Haut oder ihrer Oberfläche.",
+          "help": "Wählen Sie nur sichtbare Merkmale. Beschreiben Sie Lage, Ausdehnung und Form im Befund.",
+          "type": "multiple",
+          "options": [
+            {
+              "id": "scar",
+              "label": "Sichtbare narbenartige Struktur"
+            },
+            {
+              "id": "pigment",
+              "label": "Sichtbares Pigmentmal"
+            },
+            {
+              "id": "wrinkle",
+              "label": "Falte"
+            },
+            {
+              "id": "furrow",
+              "label": "Furche"
+            },
+            {
+              "id": "tattoo",
+              "label": "Tätowierung"
+            },
+            {
+              "id": "other",
+              "label": "Weiteres sichtbares Hautmerkmal"
+            },
+            {
+              "id": "not_visible",
+              "label": "Nicht erkennbar"
+            },
+            {
+              "id": "absent",
+              "label": "Nicht vorhanden"
+            }
+          ],
+          "views": [
+            "front",
+            "oblique",
+            "profile",
+            "detail"
+          ],
+          "required": false,
+          "sources": [
+            "agib"
+          ]
+        },
+        {
+          "id": "location",
+          "label": "Lage und Erscheinungsbild",
+          "definition": "Lage relativ zu benannten anatomischen Strukturen sowie sichtbare Ausdehnung, Form und Farbe.",
+          "help": "Beschreiben Sie die sichtbare Struktur und dokumentieren Sie Einschränkungen im Befund.",
+          "type": "text",
+          "options": [],
+          "views": [
+            "front",
+            "oblique",
+            "profile",
+            "detail"
+          ],
+          "required": false,
+          "sources": [
+            "agib"
+          ]
+        }
+      ]
+    }
+  ]
+}
