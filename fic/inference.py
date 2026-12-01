@@ -15,6 +15,9 @@ from fic.model_files import ModelFileError, manifest, read_model
 
 YUNET_SIZE = 640
 SEGMENT_SIZE = 512
+EAR_CLASSES = {"ear_left": 7, "ear_right": 8}
+EAR_MIN_PIXELS = 16
+EAR_PAD_FRACTION = 0.05
 ANATOMICAL_REGIONS = {
     "brow_left": (276, 283, 282, 295, 285, 300, 293, 334, 296, 336),
     "brow_right": (46, 53, 52, 65, 55, 70, 63, 105, 66, 107),
@@ -231,19 +234,49 @@ def _segment(engine, crop: np.ndarray) -> np.ndarray:
     return logits[0].argmax(axis=0).astype(np.uint8)
 
 
+def _clean_ear_classes(prediction: np.ndarray) -> np.ndarray:
+    cleaned = prediction.copy()
+    for ear_class in EAR_CLASSES.values():
+        binary = cv2.compare(prediction, ear_class, cv2.CMP_EQ)
+        count, labels, stats, _ = cv2.connectedComponentsWithStats(binary, connectivity=8)
+        if count == 1:
+            continue
+        areas = stats[1:, cv2.CC_STAT_AREA]
+        largest = int(areas.argmax()) + 1
+        if areas[largest - 1] < EAR_MIN_PIXELS:
+            cleaned[binary != 0] = 0
+        elif count > 2:
+            cleaned[(binary != 0) & (labels != largest)] = 0
+    return cleaned
+
+
+def _project_mask(prediction, width, height, context):
+    x0, y0, x1, y1 = context
+    mask = np.zeros((height, width), np.uint8)
+    mask[y0:y1, x0:x1] = cv2.resize(prediction, (x1 - x0, y1 - y0), interpolation=cv2.INTER_NEAREST_EXACT)
+    return mask
+
+
 def _proposals(width: int, height: int, selected, landmarks: list, mask: np.ndarray | None) -> list:
     result = [{"region_id": "overall", "rect": list(selected), "method": "face_rectangle",
                "side_assignment": "bilateral"}]
     if mask is not None:
-        region_classes = {"nose": (10,), "mouth": (11, 12, 13), "ear_left": (7,), "ear_right": (8,)}
+        region_classes = {"nose": (10,), "mouth": (11, 12, 13),
+                          **{region: (ear_class,) for region, ear_class in EAR_CLASSES.items()}}
         for region_id, labels in region_classes.items():
             y, x = np.where(np.isin(mask, labels))
             if x.size:
-                pad = max(3, (x.max() - x.min() + y.max() - y.min()) * 0.15)
-                bounds = [x.min() - pad, y.min() - pad, x.max() + 1 + pad, y.max() + 1 + pad]
+                left, right = int(x.min()), int(x.max()) + 1
+                top, bottom = int(y.min()), int(y.max()) + 1
+                ear = region_id in EAR_CLASSES
+                if ear:
+                    pad = math.ceil(min(right - left, bottom - top) * EAR_PAD_FRACTION)
+                else:
+                    pad = max(3, (right - left + bottom - top - 2) * 0.15)
+                bounds = [left - pad, top - pad, right + pad, bottom + pad]
                 result.append({"region_id": region_id, "rect": list(bounded_rect(bounds, width, height)),
                                "method": "mask_bounds",
-                               "side_assignment": "unknown" if region_id.startswith("ear_") else "midline"})
+                               "side_assignment": "unknown" if ear else "midline"})
     if landmarks:
         points = np.asarray(landmarks)
         for region_id, indices in ANATOMICAL_REGIONS.items():
@@ -289,10 +322,16 @@ def analyse(path: Path | str, rect, model_dir: Path | str) -> dict:
         model, entry = _model(*_model_key("bisenet", model_dir))
         result["models"]["bisenet"] = entry
         prediction = _segment(model, crop)
-        mask = np.zeros((h, w), np.uint8)
-        mask[y0:y1, x0:x1] = cv2.resize(prediction, (x1 - x0, y1 - y0), interpolation=cv2.INTER_NEAREST_EXACT)
         result["mask_model_output"] = encode_png(prediction)
+        cleaned = _clean_ear_classes(prediction)
+        if not np.array_equal(prediction, cleaned):
+            result["original_mask"] = encode_png(_project_mask(prediction, w, h, context))
+        mask = _project_mask(cleaned, w, h, context)
         result["mask"] = encode_png(mask)
+        result["mask_postprocessing"] = {
+            "ear_classes": EAR_CLASSES, "connectivity": 8, "minimum_model_pixels": EAR_MIN_PIXELS,
+            "crop_padding_fraction_of_short_side": EAR_PAD_FRACTION,
+        }
         sx, sy = (x1 - x0) / SEGMENT_SIZE, (y1 - y0) / SEGMENT_SIZE
         result["transforms"]["bisenet"] = {
             "base_crop": list(context), "input_size": [SEGMENT_SIZE, SEGMENT_SIZE], "padding": [0, 0, 0, 0],

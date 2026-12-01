@@ -1,5 +1,11 @@
 # Fortschritt
 
+## Version 0.2.2 · 01.12.2026
+
+- Die Ohrmuschel erhält eine eigene Maske. Abgetrennte Ohrpixel werden aus dem Vorschlag entfernt, und der Rand ihres Bildausschnitts beträgt fünf Prozent der kürzeren Seite, auf ganze Pixel aufgerundet.
+- Beim NASA-Testbild aus scikit-image verkleinerte sich der Ausschnitt des fehlerhaft verteilten Ohrvorschlags von 146 × 58 auf 14 × 17 Pixel. In einem zweiten NASA-Porträt mit zwei sichtbaren Ohren wurden die Ausschnitte von 85 × 151 auf 47 × 113 Pixel und von 75 × 135 auf 39 × 99 Pixel verkleinert. Die Masken dieses zweiten Bildes behielten sämtliche vorhergesagten Ohrpixel. Die Qt-Prüfung zeigte nur die Maske der ausgewählten Ohrmuschel. [NASA-Porträt, SHA-256 `1ef2f93b6cc08b32241dd7d1e2847c45f2d99a82697dce940d05b5385e47038b`](https://images-assets.nasa.gov/image/jsc2005e20603/jsc2005e20603~medium.jpg)
+- Die gesamte Testsuite bestand mit je 48 Tests auf Windows und unter Ubuntu in WSL2 ohne Netzwerkzugang.
+
 ## Version 0.2.1 · 01.12.2026
 
 - Die gekoppelten Bildansichten verwenden einen gemeinsamen Mittelpunkt und Massstab. Das Einpassen berücksichtigt beide Bildfenster. Ohne geeignete Orientierungspunkte werden die längsten Bildkanten gleich lang dargestellt. Der zuletzt gewählte gemeinsame Ausschnitt bleibt beim Wiederöffnen erhalten.

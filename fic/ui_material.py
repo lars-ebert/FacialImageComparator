@@ -205,7 +205,7 @@ def store_analysis(root, source, face, result, frame, role, catalog):
     top = f"vorbereitung/{role}/{face['id']}_{new_id()}"
     provenance = {"parent_asset_id": frame["asset_id"], "parent_revision": frame.get("revision"),
                   "component": "fic.inference", "parameters": {"selected_face": face["rect"]}}
-    clean = {key: value for key, value in result.items() if key not in {"mask", "mask_model_output"}}
+    clean = {key: value for key, value in result.items() if key not in {"mask", "mask_model_output", "original_mask"}}
     records = []
     if result.get("mask_model_output"):
         original_mask = write_asset(root, top + "_maske_modellraster.png", result["mask_model_output"], "image/png")
@@ -225,15 +225,36 @@ def store_analysis(root, source, face, result, frame, role, catalog):
         point_id = point_data["id"]
     mask_id = None
     if result.get("mask"):
-        mask_data = write_asset(root, top + "_modellmaske.png", result["mask"], "image/png", **provenance)
+        parameters = {**provenance["parameters"], **result.get("mask_postprocessing", {})}
+        mask_data = write_asset(root, top + "_modellmaske.png", result["mask"], "image/png",
+                                **{**provenance, "parameters": parameters})
         records.append(("assets", mask_data))
         mask_id = mask_data["id"]
+    original_mask_id = mask_id
+    if result.get("original_mask"):
+        original = write_asset(root, top + "_modellmaske_original.png", result["original_mask"], "image/png", **provenance)
+        records.append(("assets", original))
+        original_mask_id = original["id"]
     region_ids = {item["id"]: item for item in catalog["regions"]}
     proposals = []
+    face_mask = None
     for proposal in result.get("regions", []):
         if proposal["region_id"] not in region_ids:
             continue
         region_id = new_id()
+        region_mask_id = mask_id
+        ear_class = inference.EAR_CLASSES.get(proposal["region_id"])
+        if ear_class is not None and mask_id:
+            if face_mask is None:
+                face_mask = imaging.read_pixels(result["mask"])
+            ear_mask = face_mask.copy()
+            ear_mask[ear_mask != ear_class] = 0
+            ear_mask_asset = write_asset(
+                root, f"vorbereitung/{role}/{region_id}_maske.png", imaging.encode_png(ear_mask), "image/png",
+                parent_asset_id=mask_id, component="fic.inference", region_version_id=region_id,
+                parameters={"ear_class": ear_class})
+            records.append(("assets", ear_mask_asset))
+            region_mask_id = ear_mask_asset["id"]
         region = {
             "id": region_id, "logical_id": region_id, "frame_id": frame["id"], "face_id": face["id"],
             "region_id": proposal["region_id"], "rect": proposal["rect"],
@@ -241,14 +262,15 @@ def store_analysis(root, source, face, result, frame, role, catalog):
                        "mask_bounds": "segmentation"}.get(proposal["method"], proposal["method"]),
             "determination": "automatic",
             "adjustments": view, "side_assignment": proposal.get("side_assignment", "unknown"),
-            "mask_asset_id": mask_id, "original_mask_asset_id": mask_id, "landmarks_asset_id": point_id,
+            "mask_asset_id": region_mask_id, "original_mask_asset_id": original_mask_id, "landmarks_asset_id": point_id,
             "model_output_asset_id": raw["id"], "annotations": [],
             "source_asset_id": frame["asset_id"], "source_revision": frame.get("revision"),
         }
         proposed = derive_region(root, source, region, role)
         records.extend(proposed)
         proposals.append(proposed[-1][1])
-    update = dict(face, model_output_asset_id=raw["id"], mask_asset_id=mask_id, landmarks_asset_id=point_id,
+    update = dict(face, model_output_asset_id=raw["id"], mask_asset_id=mask_id, original_mask_asset_id=original_mask_id,
+                  landmarks_asset_id=point_id,
                   processing="failed" if result.get("errors") else "complete", model_errors=result.get("errors", []),
                   alignment=alignment, model_error_codes=result.get("error_codes", {}))
     return records, proposals, update
