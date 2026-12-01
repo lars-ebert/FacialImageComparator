@@ -1,5 +1,10 @@
 # Fortschritt
 
+## Version 0.2.1 · 01.12.2026
+
+- Die gekoppelten Bildansichten verwenden einen gemeinsamen Mittelpunkt und Massstab. Das Einpassen berücksichtigt beide Bildfenster. Ohne geeignete Orientierungspunkte werden die längsten Bildkanten gleich lang dargestellt. Der zuletzt gewählte gemeinsame Ausschnitt bleibt beim Wiederöffnen erhalten.
+- Der neue Qt-Test reproduzierte in Version 0.2.0 unterschiedliche Darstellungsgrössen. Er prüft beide Reiter mit ungleichen Bild- und Fenstergrössen, Mausgesten in beide Richtungen, den Bezug unter dem Mauszeiger, Einpassen, 1:1, den unabhängigen Modus und das Wiederöffnen. Die gesamte Testsuite bestand mit je 47 Tests auf Windows und unter Ubuntu in WSL2 ohne Netzwerkzugang. Der gezielte Test bestand auch mit 125 Prozent Skalierung unter Windows.
+
 ## Version 0.2.0 · 01.12.2026
 
 - Die Vorbereitung verbindet den Regionsbaum, die Bildansichten, den gemeinsamen Bearbeitungsmodus und die gegenüberliegende Detailansicht. Orientierte Rechtecke behalten ihre Eckpunkte im Basisbild. Die Navigation kann in beiden Bild-Tabs auf einen gemeinsamen Gesichtsmassstab gekoppelt werden.

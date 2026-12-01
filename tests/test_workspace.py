@@ -1,17 +1,21 @@
 import sqlite3
 
 import numpy as np
+import pytest
 from PIL import Image
 from PySide6.QtCore import QPoint, QPointF, Qt
-from PySide6.QtGui import QImage
+from PySide6.QtGui import QImage, QWheelEvent
+from PySide6.QtWidgets import QApplication
 
 from fic.alignment import common_reference, eye_angle
+from fic.gui import MainWindow
 from fic.imaging import decode_image, encode_png, read_pixels, render_pixels, view_affine
 from fic.inference import locate
 from fic.model_files import manifest
 from fic.reporting import export_package, import_package
 from fic.store import CaseStore, history_index, write_asset
 from fic.ui_view import ImageView
+from test_gui_workflow import idle, select
 
 
 def test_branches_and_archived_assets_survive_reopen_and_export(tmp_path):
@@ -64,6 +68,118 @@ def test_common_reference_switches_for_both_sides():
     reference = common_reference(left, {"eyes": right["eyes"]})
     assert reference[0] == "eyes" and reference[1][1] == ([40, 14], 40)
     assert common_reference(left, {"eyes": [[0, 0], [0, 0]]}) is None
+
+
+def test_synchronization_with_real_pan_zoom_and_unequal_images(qtbot, tmp_path):
+    window = MainWindow(model_directory=tmp_path / "Keine Modelle")
+    qtbot.addWidget(window)
+    window.resize(1400, 900)
+    window.show()
+    root = tmp_path / "Verknüpfte Ansichten"
+    assert window.new_case_at(root, "SYNC", "QA")
+    sizes = {"trace": (640, 480), "reference": (580, 940)}
+    for role, size in sizes.items():
+        path = tmp_path / f"{role}.png"
+        Image.new("RGB", size, "#acc0de").save(path)
+        window.add_files(role, [path])
+    idle(window, qtbot)
+    window.workspace_split.setSizes([200, 740, 460])
+    left, right = [pane.viewer for pane in window.panes.values()]
+    assert abs(left.viewport().width() - right.viewport().width()) > 50
+
+    def viewport_center(view):
+        return QPointF(view.viewport().width() / 2, view.viewport().height() / 2)
+
+    def anchor(view, screen_offset):
+        inverse, _ = view.viewportTransform().inverted()
+        scene = inverse.map(viewport_center(view) + screen_offset)
+        origin = view._image_rect.center()
+        return (scene - origin) / max(view._image_rect.width(), view._image_rect.height())
+
+    def pan(view, delta):
+        pos = view.viewport().rect().center()
+        qtbot.mousePress(view.viewport(), Qt.MouseButton.LeftButton, pos=pos)
+        qtbot.mouseMove(view.viewport(), pos=pos + delta)
+        qtbot.mouseRelease(view.viewport(), Qt.MouseButton.LeftButton, pos=pos + delta)
+
+    def zoom(view, offset):
+        local = viewport_center(view) + offset
+        event = QWheelEvent(local, QPointF(view.viewport().mapToGlobal(local.toPoint())), QPoint(), QPoint(0, 120),
+                            Qt.MouseButton.NoButton, Qt.KeyboardModifier.NoModifier, Qt.ScrollPhase.NoScrollPhase, False)
+        QApplication.sendEvent(view.viewport(), event)
+
+    def compare_views(left, right):
+        size = left.transform().m11() * max(left._image_rect.width(), left._image_rect.height())
+        assert size == pytest.approx(right.transform().m11() * max(right._image_rect.width(), right._image_rect.height()))
+        error = (anchor(left, QPointF()) - anchor(right, QPointF())).manhattanLength() * size
+        assert error <= 3
+        return size
+
+    def verify_gestures(left, right):
+        scale = compare_views(left, right)
+        start = [anchor(view, QPointF()) for view in (left, right)]
+        pan(left, QPoint(29, -17))
+        for view, position in zip((left, right), start):
+            delta = (anchor(view, QPointF()) - position) * scale
+            assert delta.x() == pytest.approx(-29, abs=2)
+            assert delta.y() == pytest.approx(17, abs=2)
+        compare_views(left, right)
+
+        offset = QPointF(41, -37)
+        before = [anchor(view, offset) for view in (left, right)]
+        zoom(right, offset)
+        assert compare_views(left, right) == pytest.approx(1.18 * scale)
+        for view, position in zip((left, right), before):
+            assert (anchor(view, offset) - position).manhattanLength() * scale < 3
+        pan(right, QPoint(-22, 11))
+        assert compare_views(left, right) == pytest.approx(1.18 * scale)
+
+    qtbot.mouseClick(window.synchronizers[0], Qt.MouseButton.LeftButton)
+    fitted = compare_views(left, right)
+    for view in (left, right):
+        assert view.viewport().rect().contains(view.mapFromScene(view._image_rect).boundingRect())
+    verify_gestures(left, right)
+    right.actual()
+    assert right.transform().m11() * right.viewport().devicePixelRatioF() == pytest.approx(1)
+    compare_views(left, right)
+    right.fit()
+    assert compare_views(left, right) == pytest.approx(fitted)
+    window.workspace_split.setSizes([300, 450, 290])
+    compare_views(left, right)
+    qtbot.mouseClick(window.synchronizers[0], Qt.MouseButton.LeftButton)
+    independent = left.bookmark()
+    zoom(right, QPointF(13, 27))
+    assert left.bookmark() == independent
+    leader = right.bookmark()
+    qtbot.mouseClick(window.synchronizers[0], Qt.MouseButton.LeftButton)
+    compare_views(left, right)
+    assert right.bookmark()["zoom"] == pytest.approx(leader["zoom"])
+    window.close_case()
+    assert window.open_case_at(root)
+    idle(window, qtbot)
+    compare_views(left, right)
+    assert right.bookmark()["zoom"] == pytest.approx(leader["zoom"])
+
+    qtbot.mouseClick(window.synchronizers[0], Qt.MouseButton.LeftButton)
+    for role, pane in window.panes.items():
+        pane.viewer.fit()
+        select(pane.region, "eye_left")
+        window.start_rectangle(pane, "region")
+        origin = pane.viewer.mapFromScene(QPointF(60, 90))
+        corner = pane.viewer.mapFromScene(QPointF(300, 195) if role == "trace" else QPointF(150, 500))
+        qtbot.mousePress(pane.viewer.viewport(), Qt.MouseButton.LeftButton, pos=origin)
+        qtbot.mouseMove(pane.viewer.viewport(), pos=corner)
+        qtbot.mouseRelease(pane.viewer.viewport(), Qt.MouseButton.LeftButton, pos=corner)
+        idle(window, qtbot)
+    window.tabs.setCurrentIndex(1)
+    listing = window.findings_page.regions
+    listing.setCurrentRow(next(i for i in range(listing.count())
+                               if listing.item(i).data(Qt.ItemDataRole.UserRole) == "eye_left"))
+    idle(window, qtbot)
+    qtbot.mouseClick(window.synchronizers[1], Qt.MouseButton.LeftButton)
+    assert window.synchronizers[0].isChecked()
+    verify_gestures(*(pane.picture for pane in window.findings_page.panes.values()))
+    window.close()
 
 
 def test_nearest_rotation_zoom_and_oriented_crop(qtbot):

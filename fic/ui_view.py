@@ -15,6 +15,8 @@ class ImageView(QGraphicsView):
     navigation_done = Signal()
     activated = Signal()
     picture_changed = Signal()
+    viewport_changed = Signal()
+    fit_requested = Signal()
     gesture = Signal(object)
     edit_exit = Signal()
     alignment = Signal(object)
@@ -28,8 +30,10 @@ class ImageView(QGraphicsView):
         self.setScene(QGraphicsScene(self))
         self.setRenderHint(QPainter.RenderHint.Antialiasing)
         self.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform, False)
-        self.setTransformationAnchor(QGraphicsView.ViewportAnchor.AnchorUnderMouse)
+        self.setTransformationAnchor(QGraphicsView.ViewportAnchor.NoAnchor)
         self.setResizeAnchor(QGraphicsView.ViewportAnchor.AnchorViewCenter)
+        self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.setBackgroundBrush(QColor("#151e28"))
         self.setMinimumHeight(175)
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
@@ -49,6 +53,7 @@ class ImageView(QGraphicsView):
         self._bounds = (0, 0)
         self._rectangles = []
         self._reference = None
+        self.shared_zoom_limits = None
         self._space = False
         self._press = None
         self._pan_moved = False
@@ -66,7 +71,7 @@ class ImageView(QGraphicsView):
         previous_center = None
         if self._image is not None and not self._fit:
             inverse, _ = self._transform.inverted()
-            previous_center = inverse.map(self.mapToScene(self.viewport().rect().center()))
+            previous_center = inverse.map(self.scene_position(self.viewport_center()))
         self._image = image
         self._rectangles = tuple(rectangles)
         self.presentation = (image, affine, dimensions, {"rectangles": tuple(rectangles),
@@ -74,7 +79,10 @@ class ImageView(QGraphicsView):
         self.scene().clear()
         self._working = None
         if image is None or image.isNull():
+            self._image = None
+            self._image_rect = QRectF()
             self._reference = None
+            self._fit = True
             self.scene().setSceneRect(QRectF())
             self.viewport().update()
             self.picture_changed.emit()
@@ -104,12 +112,9 @@ class ImageView(QGraphicsView):
             entry.setPos(point)
             entry.setZValue(3)
         if self._fit:
-            self.fit()
+            self.fit_picture()
         elif previous_center is not None:
-            center = self._transform.map(previous_center)
-            pad = max(self._image_rect.width(), self._image_rect.height())
-            self.scene().setSceneRect(self._image_rect.adjusted(-pad, -pad, pad, pad))
-            self.centerOn(center)
+            self.move_camera(self._transform.map(previous_center), self.transform().m11())
         self.picture_changed.emit()
 
     @staticmethod
@@ -128,22 +133,31 @@ class ImageView(QGraphicsView):
         return item
 
     def fit(self):
+        if self._image is not None:
+            self.fit_picture()
+            self.fit_requested.emit()
+            self.navigation_done.emit()
+
+    def fit_picture(self):
         self._fit = True
         if self._image is not None:
+            self.scene().setSceneRect(self._image_rect)
             self.fitInView(self._image_rect, Qt.AspectRatioMode.KeepAspectRatio)
             self.centerOn(self._image_rect.center())
 
     def actual(self):
+        if self._image is None:
+            return
         self._fit = False
-        self.resetTransform()
-        ratio = self.viewport().devicePixelRatioF()
-        if ratio != 1:
-            self.scale(1 / ratio, 1 / ratio)
+        self.move_camera(self.scene_position(self.viewport_center()), 1 / self.viewport().devicePixelRatioF())
+        self.navigation.emit()
+        self.navigation_done.emit()
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
         if self._fit:
-            self.fit()
+            self.fit_picture()
+        self.viewport_changed.emit()
 
     def drawForeground(self, painter, rect):
         super().drawForeground(painter, rect)
@@ -171,39 +185,68 @@ class ImageView(QGraphicsView):
         self.viewport().update()
 
     def set_reference(self, origin=None, length=None):
-        if self._image is None:
-            return
         self._reference = (self._transform.map(QPointF(*origin)), length) if origin is not None else (
-            self._image_rect.center(), max(1, min(self._image_rect.width(), self._image_rect.height())))
+            self._image_rect.center(), max(1, self._image_rect.width(), self._image_rect.height()))
+
+    def viewport_center(self):
+        return QPointF(self.viewport().width() / 2, self.viewport().height() / 2)
+
+    def scene_position(self, position):
+        inverse, _ = self.viewportTransform().inverted()
+        return inverse.map(position)
+
+    def reference(self):
+        if self._reference is None:
+            self.set_reference()
+        return self._reference
+
+    def normalized_bounds(self):
+        origin, unit = self.reference()
+        return QRectF((self._image_rect.topLeft() - origin) / unit, self._image_rect.size() / unit)
+
+    def zoom_for_scale(self, scale):
+        return scale * self.reference()[1] * self.viewport().devicePixelRatioF()
+
+    def move_camera(self, center, scale):
+        half = self.viewport_center() / scale
+        margin = QPointF(4 / scale, 4 / scale)
+        extent = QRectF(center - half - margin, center + half + margin)
+        self.scene().setSceneRect(self._image_rect.united(extent))
+        if self.transform().m11() != scale:
+            self.setTransform(QTransform.fromScale(scale, scale))
+        self.centerOn(center)
 
     def bookmark(self):
         if self._image is None:
             return None
-        if self._reference is None:
-            self.set_reference()
-        origin, unit = self._reference
-        offset = self.mapToScene(self.viewport().rect().center()) - origin
+        origin, unit = self.reference()
+        offset = self.scene_position(self.viewport_center()) - origin
         return {"x": offset.x() / unit, "y": offset.y() / unit,
-                "zoom": self.transform().m11() * unit * self.viewport().devicePixelRatioF()}
+                "zoom": self.zoom_for_scale(self.transform().m11())}
+
+    @staticmethod
+    def valid_bookmark(bookmark):
+        return (isinstance(bookmark, dict) and all(
+            isinstance(value, (int, float)) and isfinite(value)
+            for value in (bookmark.get(key) for key in ("x", "y", "zoom"))) and bookmark["zoom"] > 0)
+
+    def compatible_bookmark(self, entry, basis):
+        if self._image is None or not self.valid_bookmark(entry) or entry.get("basis", basis) != basis:
+            return None
+        if "basis" not in entry and basis == "image":
+            width, height = self._image_rect.width(), self._image_rect.height()
+            ratio = min(width, height) / max(width, height)
+            return {**entry, "x": entry["x"] * ratio, "y": entry["y"] * ratio, "zoom": entry["zoom"] / ratio}
+        return entry
 
     def apply_bookmark(self, bookmark):
-        if self._image is None or not bookmark:
+        if self._image is None or not self.valid_bookmark(bookmark):
             return
-        if self._reference is None:
-            self.set_reference()
-        if not all(isfinite(bookmark.get(key, float("nan"))) for key in ("x", "y", "zoom")):
-            return
-        origin, unit = self._reference
-        scale = bookmark["zoom"] / (unit * self.viewport().devicePixelRatioF())
-        if not .005 <= scale <= 64:
-            return
+        scale = bookmark["zoom"] / self.zoom_for_scale(1)
+        origin, unit = self.reference()
         self._fit = False
         center = origin + QPointF(bookmark["x"] * unit, bookmark["y"] * unit)
-        pad = max(self._image_rect.width(), self._image_rect.height(),
-                  self.viewport().width() / scale, self.viewport().height() / scale)
-        self.scene().setSceneRect(self._image_rect.united(QRectF(center, center)).adjusted(-pad, -pad, pad, pad))
-        self.setTransform(QTransform.fromScale(scale, scale))
-        self.centerOn(center)
+        self.move_camera(center, scale)
 
     def _base_position(self, pos):
         inverse, _ = self._transform.inverted()
@@ -302,11 +345,17 @@ class ImageView(QGraphicsView):
     def wheelEvent(self, event):
         if self._image is None:
             return
-        factor = 1.18 if event.angleDelta().y() > 0 else 1 / 1.18
-        scale = self.transform().m11() * factor
-        if 0.015 <= scale <= 32:
+        steps = event.angleDelta().y() / 120 or event.pixelDelta().y() / 60
+        if steps:
+            scale = self.transform().m11()
+            unit = self.zoom_for_scale(1)
+            low, high = self.shared_zoom_limits or (self.zoom_for_scale(.015), self.zoom_for_scale(32))
+            target = scale * 1.18 ** max(-20, min(20, steps))
+            target = min(max(target, min(scale, low / unit)), max(scale, high / unit))
+            offset = event.position() - self.viewport_center()
+            anchor = self.scene_position(event.position())
             self._fit = False
-            self.scale(factor, factor)
+            self.move_camera(anchor - offset / target, target)
             self.navigation.emit()
             self._navigation_timer.start()
         event.accept()
@@ -354,8 +403,8 @@ class ImageView(QGraphicsView):
             self._drag = pos
             self._fit = False
             self._pan_moved = True
-            self.horizontalScrollBar().setValue(self.horizontalScrollBar().value() - delta.x())
-            self.verticalScrollBar().setValue(self.verticalScrollBar().value() - delta.y())
+            scale = self.transform().m11()
+            self.move_camera(self.scene_position(self.viewport_center() - QPointF(delta)), scale)
             self.navigation.emit()
         elif self._start is not None and self._mode in {"rect", "workspace"}:
             self._clear_working()

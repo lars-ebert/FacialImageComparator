@@ -69,6 +69,6 @@ python -m pytest -q
 python scripts/build.py
 ```
 
-Den Build auf jedem Zielbetriebssystem separat erstellen. PyInstaller schreibt nach `dist/windows/0.2.0/Gesichtsbildvergleich` beziehungsweise `dist/linux/0.2.0/Gesichtsbildvergleich`. Den vollständigen Ordner weitergeben und die ausführbare Datei aus einem Arbeitsordner mit den lokal eingerichteten Modellen starten. Für Linux lassen sich Qt-Tests ohne sichtbaren Desktop mit `QT_QPA_PLATFORM=offscreen` ausführen. Modellintegrationstests verwenden den in der [Prüfdokumentation](docs/technik.md) beschriebenen Testdatensatz.
+Den Build auf jedem Zielbetriebssystem separat erstellen. PyInstaller schreibt nach `dist/windows/0.2.1/Gesichtsbildvergleich` beziehungsweise `dist/linux/0.2.1/Gesichtsbildvergleich`. Den vollständigen Ordner weitergeben und die ausführbare Datei aus einem Arbeitsordner mit den lokal eingerichteten Modellen starten. Für Linux lassen sich Qt-Tests ohne sichtbaren Desktop mit `QT_QPA_PLATFORM=offscreen` ausführen. Modellintegrationstests verwenden den in der [Prüfdokumentation](docs/technik.md) beschriebenen Testdatensatz.
 
 Weitere Angaben zu Datenformat, Koordinaten, Prüfung und Einsatzgrenzen stehen in der [technischen Dokumentation](docs/technik.md). Der [Fortschrittsstand](FORTSCHRITT.md) hält die überprüften Schritte fest.

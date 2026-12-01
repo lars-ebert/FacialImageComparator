@@ -196,14 +196,17 @@ class HistoryDialog(QDialog):
         def ready(result):
             if self.isVisible() and self.serial[role] == serial:
                 view.set_picture(result[0], affine, bounds, rectangles=rectangles, points=result[2], mask=result[1])
-                normal = documented_reference(state).get("roles", {}).get(role, {})
+                aligned = documented_reference(state)
+                normal = aligned.get("roles", {}).get(role, {})
                 if normal.get("frame_id") == frame["id"]:
                     view.set_reference(normal["center"], normal["length"])
+                    basis = aligned["method"]
                 else:
                     view.set_reference()
+                    basis = "image"
                 bookmark = state["settings"].get("navigation", {}).get("preparation", {}).get(role, {})
                 if bookmark.get("frame") == frame["id"] and bookmark.get("face") == face_id:
-                    view.apply_bookmark(bookmark)
+                    view.apply_bookmark(view.compatible_bookmark(bookmark, basis))
         source = safe_path(self.case.root, state["assets"][frame["asset_id"]]["path"])
         def overlay(key):
             asset = state["assets"].get(face.get(key))

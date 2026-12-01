@@ -510,6 +510,8 @@ class MainWindow(QMainWindow, Preparation, Workspace):
         self.leave_detail(redraw=False)
         self._tree_key = None
         self._pair_keys.clear()
+        self._pair_bookmarks.clear()
+        self._last_view.clear()
         for pane in self.panes.values():
             pane.import_waiting.clear()
             pane.importing = False

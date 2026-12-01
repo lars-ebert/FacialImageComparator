@@ -24,6 +24,7 @@ class Workspace:
         self._detail_serial = 0
         self._last_view = {}
         self._pair_keys = {}
+        self._pair_bookmarks = {}
         self._tree_key = None
         self._tree_stamp = None
         self.synchronizers = []
@@ -71,6 +72,8 @@ class Workspace:
                 view.navigation.connect(partial(self.navigate_pair, page, role))
                 view.navigation_done.connect(partial(self.store_navigation, page, role))
                 view.picture_changed.connect(partial(self.configure_pair, page))
+                view.viewport_changed.connect(partial(self.update_pair, page))
+                view.fit_requested.connect(partial(self.fit_pair, page, role))
                 view.activated.connect(partial(self._last_view.__setitem__, page, role))
 
     def make_toggle(self, title, name, action):
@@ -96,14 +99,21 @@ class Workspace:
     def change_synchronization(self, enabled):
         if not self.case or self._swapping:
             return
-        page = "findings" if self.tabs.currentIndex() == 1 else "preparation"
-        role = self._last_view.get(page, "trace")
         settings = deepcopy(self.case.data["settings"])
         settings["synchronized"] = enabled
+        for page, views in self.image_pairs.items():
+            role = self._last_view.get(page, "trace")
+            view = views[role]
+            saved = self.saved_bookmark(page, role)
+            self._pair_bookmarks.pop(page, None)
+            if enabled and self.can_link(page):
+                if not view._fit and (view._navigation_timer.isActive() or saved and not saved.get("fit")):
+                    self._pair_bookmarks[page] = view.bookmark()
+                self.save_bookmarks(settings, page, ROLES, linked=True)
         self.case.update_case(settings=settings, action="synchronization")
         self.refresh_synchronization()
-        if enabled:
-            self.navigate_pair(page, role)
+        for page in self.image_pairs:
+            self.update_pair(page)
 
     def view_context(self, page, role):
         if not self.case:
@@ -114,17 +124,20 @@ class Workspace:
         context = self.findings_page.panes[role].context or {}
         return (context.get("frame") or {}).get("id"), (context.get("region") or {}).get("face_id")
 
-    def configure_pair(self, page, *, force=False):
+    def configure_pair(self, page):
         if not getattr(self, "image_pairs", None) or (page == "preparation" and self.loupe_role):
             return
         views = self.image_pairs[page]
         contexts = [self.view_context(page, role) for role in ROLES]
         data = self.case.data if self.case else {}
         points = [data.get("faces", {}).get(face, {}).get("alignment") for _, face in contexts]
-        available = [view._image is not None and not view._image.isNull() for view in views.values()]
+        available = [view._image is not None for view in views.values()]
         reference = common_reference(*points) if all(available) else None
-        stamp = (contexts, points, available, tuple((view._image_rect, view._transform) for view in views.values()))
-        changed = self._pair_keys.get(page) != stamp
+        basis = reference[0] if reference else "image"
+        stamp = (contexts, basis, points, available, tuple((view._image_rect, view._transform) for view in views.values()))
+        previous = self._pair_keys.get(page)
+        if stamp == previous:
+            return
         self._pair_keys[page] = stamp
         for index, view in enumerate(views.values()):
             if reference and page == "findings":
@@ -137,48 +150,105 @@ class Workspace:
         if page == "preparation":
             self.alignment_status.setText(
                 "Massstab Auge–Kinn" if reference and reference[0] == "chin" else
-                "Massstab Augenabstand" if reference else "Relative Navigation · Bezugspunkte fehlen")
-        if not changed and not force:
+                "Massstab Augenabstand" if reference else "Relativer Massstab · Längste Bildkante")
+        if self.linked_views(page):
+            if previous is None or previous[:2] != stamp[:2] or not all(previous[3]):
+                self._pair_bookmarks.pop(page, None)
+                preferred = self._last_view.get(page, "trace")
+                for role in (preferred, "reference" if preferred == "trace" else "trace"):
+                    bookmark = self.saved_bookmark(page, role)
+                    if bookmark and not bookmark.get("fit"):
+                        self._pair_bookmarks[page] = bookmark
+                        break
+            self.update_pair(page)
             return
-        saved = data.get("settings", {}).get("navigation", {}).get(page, {})
-        zoom = min((view.bookmark() or {}).get("zoom", float("inf")) for view in views.values())
-        if reference and page == "findings":
-            zoom = min(0.9 * view.viewport().devicePixelRatioF() * length * min(
-                view.viewport().width() / view._image_rect.width(),
-                view.viewport().height() / view._image_rect.height())
-                for view, (_, length) in zip(views.values(), reference[1]))
+        common = self.fitted_bookmark(views) if reference else None
         for role, view in views.items():
-            frame, face = self.view_context(page, role)
-            entry = saved.get(role, {})
-            if frame and entry.get("frame") == frame and entry.get("face") == face:
-                view.apply_bookmark(entry)
-            elif reference:
-                view.apply_bookmark({"x": 0, "y": 0, "zoom": zoom})
-        if self.case and data["settings"].get("synchronized"):
-            self.navigate_pair(page, self._last_view.get(page, "trace"))
+            view.apply_bookmark(self.saved_bookmark(page, role) or common)
+
+    def saved_bookmark(self, page, role):
+        if not self.case:
+            return None
+        view = self.image_pairs[page][role]
+        frame, face = self.view_context(page, role)
+        entry = self.case.data["settings"].get("navigation", {}).get(page, {}).get(role, {})
+        basis = self._pair_keys[page][1] if page in self._pair_keys else "image"
+        if not frame or entry.get("frame") != frame or entry.get("face") != face:
+            return None
+        return view.compatible_bookmark(entry, basis)
+
+    def can_link(self, page):
+        return (all(view._image is not None for view in self.image_pairs[page].values())
+                and not (page == "preparation" and self.loupe_role)
+                and not (page == "findings" and self.findings_page.panes["reference"].isHidden()))
+
+    def linked_views(self, page):
+        if self.case and self.case.data["settings"].get("synchronized") and self.can_link(page):
+            return self.image_pairs[page]
+        return None
+
+    @staticmethod
+    def fitted_bookmark(views):
+        left, right = [view.normalized_bounds() for view in views.values()]
+        center = left.united(right).center()
+        zoom = float("inf")
+        for view, bounds in zip(views.values(), (left, right)):
+            width = 2 * max(abs(bounds.left() - center.x()), abs(bounds.right() - center.x()))
+            height = 2 * max(abs(bounds.top() - center.y()), abs(bounds.bottom() - center.y()))
+            zoom = min(zoom, 0.96 * view.viewport().devicePixelRatioF() * min(
+                max(1, view.viewport().width()) / width, max(1, view.viewport().height()) / height))
+        return {"x": center.x(), "y": center.y(), "zoom": zoom}
+
+    def update_pair(self, page):
+        views = self.linked_views(page)
+        if not views:
+            for view in self.image_pairs[page].values():
+                view.shared_zoom_limits = None
+            return
+        fitted = self.fitted_bookmark(views)
+        low = fitted["zoom"] / 16
+        high = max(fitted["zoom"], min(view.zoom_for_scale(32) for view in views.values()))
+        bookmark = self._pair_bookmarks.get(page) or fitted
+        for view in views.values():
+            view.shared_zoom_limits = low, high
+            view.apply_bookmark({**bookmark, "zoom": min(max(bookmark["zoom"], low), high)})
+
+    def fit_pair(self, page, role):
+        if page == "preparation" and self.loupe_role:
+            return
+        self._last_view[page] = role
+        self._pair_bookmarks.pop(page, None)
+        self.update_pair(page)
 
     def navigate_pair(self, page, role):
         self._last_view[page] = role
-        if not self.case or self.loupe_role or not self.case.data["settings"].get("synchronized"):
-            return
-        other = "reference" if role == "trace" else "trace"
-        views = self.image_pairs[page]
-        if page == "findings" and self.findings_page.panes[other].isHidden():
-            return
-        views[other].apply_bookmark(views[role].bookmark())
+        if views := self.linked_views(page):
+            bookmark = views[role].bookmark()
+            self._pair_bookmarks[page] = bookmark
+            other = "reference" if role == "trace" else "trace"
+            views[other].apply_bookmark(bookmark)
 
     def store_navigation(self, page, role):
-        if not self.case or self._swapping or self.loupe_role:
+        if not self.case or self._swapping or (page == "preparation" and self.loupe_role):
             return
         settings = deepcopy(self.case.data["settings"])
+        linked = bool(self.linked_views(page))
+        self.save_bookmarks(settings, page, ROLES if linked else (role,), linked=linked)
+        self.case.update_case(settings=settings, action="navigation")
+
+    def save_bookmarks(self, settings, page, roles, *, linked):
         stored = settings.setdefault("navigation", {}).setdefault(page, {})
-        roles = ROLES if settings.get("synchronized") else (role,)
+        views = self.image_pairs[page]
+        basis = self._pair_keys[page][1] if page in self._pair_keys else "image"
+        synchronized = self._pair_bookmarks.get(page) if linked else None
+        shared = (synchronized or self.fitted_bookmark(views)) if linked else None
         for key in roles:
             frame, face = self.view_context(page, key)
-            bookmark = self.image_pairs[page][key].bookmark()
+            view = views[key]
+            bookmark = shared or view.bookmark()
             if frame and bookmark:
-                stored[key] = {**bookmark, "frame": frame, "face": face}
-        self.case.update_case(settings=settings, action="navigation")
+                stored[key] = {**bookmark, "frame": frame, "face": face, "basis": basis,
+                               "fit": not synchronized if linked else view._fit}
 
     def refresh_tree(self, *, force=False):
         data = self.case.data if self.case else {}
@@ -361,6 +431,7 @@ class Workspace:
                 pane.viewer.apply_bookmark(pane.detail_return)
         pane.detail_picture = None
         if redraw and self.case:
+            self.update_pair("preparation")
             self.render_material(pane)
 
     def show_detail(self, pane, geometry):
@@ -388,6 +459,7 @@ class Workspace:
             other.frames.setEnabled(False)
             other.video_panel.setEnabled(False)
         self.loupe_role = opposite
+        self.update_pair("preparation")
         other.viewer.edit(None)
         region = self.region(pane.region.currentData())
         source_role = "Spurenmaterial" if pane.role == "trace" else "Referenzmaterial"
