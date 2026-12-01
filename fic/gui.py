@@ -20,14 +20,16 @@ from PySide6.QtWidgets import (
 )
 
 from . import reporting
-from .store import CaseStore, new_id, now, safe_path, verify_assets, write_asset
+from .store import CaseStore, historical_assets, history_index, new_id, now, safe_path, sha256_file, verify_assets, write_asset
 from .terms import RESOURCE_DIR, TABS, TITLE, label, load_catalog, swiss_locale
 from .ui_compare import ComparisonPage
 from .ui_findings import FindingsPage, make_text
+from .ui_history import HistoryDialog
 from .ui_jobs import Jobs
 from .ui_material import ROLES, Preparation, active_region
 from .ui_prepare import MaterialPane, bar, button, field_label
 from .ui_text import T
+from .ui_workspace import Workspace
 
 try:
     from PySide6.QtPdf import QPdfDocument
@@ -56,6 +58,24 @@ def create_report(root, snapshot, external=None):
             copy_pdf(source, external)
     metadata = {key: report[key] for key in ("case_revision", "template_version", "created_at", "status")}
     return asset, {"id": identifier, "asset_id": asset["id"], **metadata}
+
+
+def export_frozen(kind, root, snapshot, target, include):
+    exporter = reporting.export_package if kind == "package" else reporting.export_data
+    result = exporter(root, snapshot, target, include_original_videos=include)
+    archive = Path("exporte") / new_id()
+    retained = safe_path(root, archive)
+    retained.parent.mkdir(parents=True, exist_ok=True)
+    if kind == "package":
+        retained.mkdir()
+        shutil.copy2(result, retained / result.name)
+        checksum = result.with_name(result.name + ".sha256")
+        shutil.copy2(checksum, retained / checksum.name)
+    else:
+        shutil.copytree(result.parent, retained)
+    return {"filename": result.name, "sha256": sha256_file(result), "size": result.stat().st_size,
+            "archived_path": (archive / result.name).as_posix(), "case_revision": snapshot["revision"],
+            "state": history_index(snapshot["events"])[0], "format": kind}
 
 
 def qt_environment():
@@ -196,7 +216,7 @@ class ReportPage(QWidget):
             navigator.jump(page, QPointF(), 0)
 
 
-class MainWindow(QMainWindow, Preparation):
+class MainWindow(QMainWindow, Preparation, Workspace):
     def __init__(self, *, model_directory=None):
         super().__init__()
         self.setWindowTitle(TITLE)
@@ -206,9 +226,10 @@ class MainWindow(QMainWindow, Preparation):
         self.case = None
         self._catalog = load_catalog()
         self._closing_requested = self._swapping = False
+        self._job_epoch = 0
         self.settings = QSettings("FacialImageComparator", "Desktop")
         configured = self.settings.value("model_directory", "", type=str)
-        self.model_directory = Path(model_directory or os.environ.get("FIC_MODELS") or configured or Path.cwd() / "models").resolve()
+        self.model_directory = Path(model_directory or os.environ.get("FIC_MODELS") or configured or Path.cwd() / ".modelle").resolve()
         self.jobs = Jobs(self)
         self.jobs.activity.connect(self.activity)
 
@@ -217,7 +238,7 @@ class MainWindow(QMainWindow, Preparation):
         body.setContentsMargins(14, 12, 14, 8)
         self.setCentralWidget(container)
         masthead = QHBoxLayout()
-        title = QLabel(TITLE)
+        title = self.case_title = QLabel(T["no_case"])
         title.setObjectName("title")
         masthead.addWidget(title)
         masthead.addStretch()
@@ -225,42 +246,13 @@ class MainWindow(QMainWindow, Preparation):
         self.session_badge.setObjectName("session_indicator")
         masthead.addWidget(self.session_badge)
         body.addLayout(masthead)
-        fields = QHBoxLayout()
-        self.case_fields = {}
-        for key in ("number", "examiner", "assignment", "question"):
-            caption = "case_number" if key == "number" else key
-            text = QLineEdit()
-            text.setObjectName("case_" + key)
-            text.setAccessibleName(T[caption])
-            text.setPlaceholderText(T[caption])
-            text.textChanged.connect(self.case_changed)
-            self.case_fields[key] = text
-            lab = QLabel(T[caption])
-            lab.setBuddy(text)
-            column = QVBoxLayout()
-            column.setSpacing(2)
-            column.addWidget(lab)
-            column.addWidget(text)
-            fields.addLayout(column, 1)
-        body.addLayout(fields)
-        self.case_dirty = False
-        self.metadata_timer = QTimer(self, interval=450, singleShot=True)
-        self.metadata_timer.timeout.connect(self.flush_case)
         self.tabs = QTabWidget()
         self.tabs.setObjectName("workflow_tabs")
         body.addWidget(self.tabs, 1)
-        prep = QWidget()
-        prep_layout = QVBoxLayout(prep)
-        prep_layout.setContentsMargins(0, 0, 0, 0)
-        split = QSplitter()
         self.panes = {role: MaterialPane(self, role) for role in ROLES}
-        for pane in self.panes.values():
-            split.addWidget(pane)
-        split.setStretchFactor(0, 1)
-        split.setStretchFactor(1, 1)
-        split.setSizes([645, 645])
-        prep_layout.addWidget(split)
+        prep = self.setup_workspace()
         self.findings_page = FindingsPage(self)
+        self.connect_image_pairs()
         self.comparison_page = ComparisonPage(self)
         self.report_page = ReportPage(self)
         for widget, title in zip((prep, self.findings_page, self.comparison_page, self.report_page), TABS):
@@ -304,6 +296,8 @@ class MainWindow(QMainWindow, Preparation):
         add(case, "new", self.new_case, QKeySequence.StandardKey.New)
         add(case, "open", self.open_case, QKeySequence.StandardKey.Open)
         add(case, "save", self.save_case, QKeySequence.StandardKey.Save)
+        case.addAction("Falleigenschaften…", self.edit_case_properties)
+        case.addAction("Fall schliessen", self.close_case)
         add(case, "add", self.add_from_menu)
         case.addSeparator()
         add(case, "import_package", self.import_package)
@@ -313,6 +307,8 @@ class MainWindow(QMainWindow, Preparation):
         add(case, "close", self.close, QKeySequence.StandardKey.Quit)
         add(edit, "undo", lambda: self.replay(False), QKeySequence.StandardKey.Undo)
         add(edit, "redo", lambda: self.replay(True), QKeySequence.StandardKey.Redo)
+        edit.addAction("History…", self.open_history)
+        edit.addAction("Hintergrundaufträge abbrechen", self.cancel_background)
         add(edit, "settings", self.edit_settings)
         add(help_menu, "help", lambda: QMessageBox.information(self, T["help"], T["help_text"]), QKeySequence.StandardKey.HelpContents)
 
@@ -381,22 +377,23 @@ class MainWindow(QMainWindow, Preparation):
             pane.info.setText(message)
 
     def run_job(self, function, args, *, done, key=None, native=False, failure=None, failure_pane=None):
-        case = self.case
+        case, epoch = self.case, self._job_epoch
         def finish(result):
-            if self.case is case:
+            if self.case is case and self._job_epoch == epoch:
                 try:
                     done(result)
                 except APP_ERRORS as error:
                     fail(error)
 
         def fail(error):
-            if self.case is case:
+            if self.case is case and self._job_epoch == epoch:
                 if failure:
                     failure(error)
                 else:
                     self.handle_error(error, failure_pane)
 
-        self.jobs.run(function, args, done=finish, failed=fail, native=native, key=key)
+        self.jobs.run(function, args, done=finish, failed=fail, native=native,
+                      key=(epoch, key) if key is not None else None)
 
     def activity(self, count):
         self.background.setText(T["busy"].format(count=count) if count else T["idle"])
@@ -404,9 +401,6 @@ class MainWindow(QMainWindow, Preparation):
             QTimer.singleShot(0, self.close)
 
     def may_switch(self):
-        if self.jobs.active:
-            self.message(T["work_remains"])
-            return False
         return self.flush_pending()
 
     def new_case(self):
@@ -415,20 +409,53 @@ class MainWindow(QMainWindow, Preparation):
         paths = self.dialog_paths("empty_directory", directory=True)
         if not paths:
             return
-        number, ok = QInputDialog.getText(self, T["new"], T["case_number"])
-        if not ok or not number:
-            return
-        examiner, ok = QInputDialog.getText(self, T["new"], T["examiner"])
-        if ok and examiner:
-            self.new_case_at(paths[0], number, examiner)
+        properties = self.case_properties({})
+        if properties:
+            self.new_case_at(paths[0], **properties)
 
-    def new_case_at(self, folder, number, examiner, *, catalog=None):
+    def case_properties(self, previous):
+        dialog = QDialog(self)
+        dialog.setObjectName("case_properties")
+        dialog.setWindowTitle("Falleigenschaften")
+        dialog.resize(570, 390)
+        form = QFormLayout(dialog)
+        entries = {}
+        for key, title in (("number", "Fallnummer"), ("examiner", "Sachbearbeiter"),
+                           ("assignment", "Auftrag"), ("question", "Fragestellung")):
+            value = previous.get(key, "")
+            widget = QLineEdit(value) if key in {"number", "examiner"} else make_text(value, 90)
+            widget.setObjectName("properties_" + key)
+            entries[key] = widget
+            form.addRow(title, widget)
+        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
+        confirm = buttons.button(QDialogButtonBox.StandardButton.Ok)
+        confirm.setEnabled(bool(entries["number"].text().strip()))
+        entries["number"].textChanged.connect(lambda value: confirm.setEnabled(bool(value.strip())))
+        buttons.accepted.connect(dialog.accept)
+        buttons.rejected.connect(dialog.reject)
+        form.addRow(buttons)
+        if dialog.exec():
+            return {key: item.text() if isinstance(item, QLineEdit) else item.toPlainText()
+                    for key, item in entries.items()}
+        return None
+
+    def edit_case_properties(self):
+        if self.require_case() and self.flush_pending():
+            changed = self.case_properties(self.case.data)
+            if changed:
+                try:
+                    self.case.update_case(action="case_properties", **changed)
+                    self.refresh_case()
+                except APP_ERRORS as error:
+                    self.save_error(error)
+
+    def new_case_at(self, folder, number, examiner, *, catalog=None, assignment="", question=""):
         if not self.may_switch():
             return False
         try:
             catalog_path = str(self.settings.value("catalog_path", ""))
             selected_catalog = catalog if catalog else load_catalog(Path(catalog_path)) if catalog_path else None
-            case = CaseStore.create(Path(folder), number, examiner, selected_catalog)
+            case = CaseStore.create(Path(folder), number, examiner, selected_catalog, assignment=assignment, question=question)
             self.attach_case(case)
             return True
         except APP_ERRORS as error:
@@ -454,6 +481,7 @@ class MainWindow(QMainWindow, Preparation):
             return False
 
     def attach_case(self, case):
+        self.invalidate_workspace()
         if self.case:
             self.case.close()
         self.case = case
@@ -463,29 +491,79 @@ class MainWindow(QMainWindow, Preparation):
             pane.notification = None
             pane.material_id = pane.frame_id = pane.face_id = None
             pane.thumbnails.clear()
+            if case is None:
+                pane.source.clear()
+                pane.frames.clear()
+                pane.video_panel.hide()
+                pane.viewer.show_message(T["drop"])
         self.refresh_case()
         self.tabs.setCurrentIndex(0)
+
+    def close_case(self):
+        if self.case and self.may_switch():
+            self.attach_case(None)
+
+    def invalidate_workspace(self):
+        self._job_epoch += 1
+        self.jobs.cancel_pending()
+        self.editing = False
+        self.leave_detail(redraw=False)
+        self._tree_key = None
+        self._pair_keys.clear()
+        for pane in self.panes.values():
+            pane.import_waiting.clear()
+            pane.importing = False
+            pane.localizing = pane.analysing = None
+            pane.region_tokens.clear()
+            pane.stop_video()
+            pane.seek_timer.stop()
+            pane.view_timer.stop()
+            pane.render_timer.stop()
+            pane.viewer._navigation_timer.stop()
+        for pane in self.findings_page.panes.values():
+            pane.picture._navigation_timer.stop()
+
+    def cancel_background(self):
+        if not self.require_case() or not self.jobs.active:
+            return
+        records = []
+        for pane in self.panes.values():
+            for group, field, identifier in (("frames", "localization", pane.localizing),
+                                             ("faces", "processing", pane.analysing)):
+                record = self.case.data[group].get(identifier)
+                if record:
+                    records.append((group, {**record, field: "cancelled"}))
+        self.case.batch(records, action="cancel_processing")
+        self.invalidate_workspace()
+        self.refresh_case()
+        self.message("Ausstehende Aufträge wurden abgebrochen. Laufende Ergebnisse werden verworfen.")
 
     def refresh_case(self):
         self._swapping = True
         try:
             data = self.case.data if self.case else {}
-            for key, entry in self.case_fields.items():
-                entry.setText(data.get(key, ""))
-                entry.setEnabled(bool(self.case))
+            title = data.get("number") or T["no_case"]
+            self.case_title.setText(title)
+            self.setWindowTitle(title)
             session = self.active_session()
             self.session_badge.setText(
                 f"{label('session_kind', session['kind'])} · {session['examiner']}" if session else T["no_case"],
             )
             catalog = data.get("catalog", self._catalog)
             for pane in self.panes.values():
-                previous = pane.region.currentData()
+                previous = data.get("settings", {}).get("selected_regions", {}).get(pane.role, pane.region.currentData())
                 with QSignalBlocker(pane.region):
                     pane.region.clear()
                     for region in catalog["regions"]:
                         pane.region.addItem(region["label"], region["id"])
                     pane.region.setCurrentIndex(max(0, pane.region.findData(previous)))
             self.refresh_sources(force=True)
+            self.refresh_tree()
+            selection = data.get("settings", {}).get("selected_node")
+            if selection:
+                self.mark_tree(tuple(selection))
+            self.refresh_synchronization()
+            self.set_editing(False)
             self.findings_page.populate(catalog)
             self.comparison_page.refresh()
             self.report_page.show_reports()
@@ -493,27 +571,8 @@ class MainWindow(QMainWindow, Preparation):
         finally:
             self._swapping = False
 
-    def case_changed(self):
-        if self.case and not self._swapping:
-            self.case_dirty = True
-            self.set_save_state("saving")
-            self.metadata_timer.start()
-
-    def flush_case(self):
-        if not self.case_dirty or not self.case:
-            return True
-        self.metadata_timer.stop()
-        try:
-            self.case.update_case(**{key: item.text() for key, item in self.case_fields.items()})
-        except APP_ERRORS as error:
-            self.save_error(error)
-            return False
-        self.case_dirty = False
-        self.set_save_state("saved")
-        return True
-
     def flush_pending(self):
-        states = (self.flush_case(), self.findings_page.flush(), self.comparison_page.flush())
+        states = (self.findings_page.flush(), self.comparison_page.flush())
         return all(states)
 
     def save_case(self):
@@ -521,12 +580,44 @@ class MainWindow(QMainWindow, Preparation):
             self.set_save_state("saved")
 
     def replay(self, redo):
-        if self.require_case() and self.flush_pending() and not self.jobs.active:
+        if self.require_case() and self.flush_pending():
             try:
                 if (self.case.redo if redo else self.case.undo)():
+                    self.invalidate_workspace()
                     self.refresh_case()
             except APP_ERRORS as error:
                 self.handle_error(error)
+
+    def open_history(self):
+        if not self.require_case() or not self.flush_pending():
+            return
+        dialog = HistoryDialog(self)
+        if dialog.exec() and dialog.revision() is not None:
+            self.return_to_history(dialog.revision())
+
+    def return_to_history(self, revision):
+        case = self.case
+        active = history_index(case.data["events"])[0]
+        if history_index(case.snapshot_at(revision)["events"])[0] == active:
+            return False
+        warning = QMessageBox(QMessageBox.Icon.Warning, "Zum Arbeitsschritt zurückkehren",
+                              "Zum ausgewählten Arbeitsschritt zurückkehren? Die danach ausgeführten Schritte "
+                              "werden aus dem aktiven Verlauf entfernt. Sie bleiben zur Dokumentation erhalten "
+                              "und werden in der History grau angezeigt. Weitere Bearbeitungen beginnen beim ausgewählten Zustand.",
+                              parent=self)
+        confirm = warning.addButton("Zurückspringen", QMessageBox.ButtonRole.AcceptRole)
+        warning.addButton("Abbrechen", QMessageBox.ButtonRole.RejectRole)
+        warning.exec()
+        if warning.clickedButton() is not confirm:
+            return False
+        try:
+            if case.jump(revision):
+                self.invalidate_workspace()
+                self.refresh_case()
+                return True
+        except APP_ERRORS as error:
+            self.handle_error(error)
+        return False
 
     def change_settings(self, category, key, value):
         settings = deepcopy(self.case.data["settings"])
@@ -592,7 +683,9 @@ class MainWindow(QMainWindow, Preparation):
     def finding_for_compare(self, role, region_id):
         history = self.finding_history(role, region_id)
         pane = self.panes[role]
-        active = active_region(self.case.data, pane.frame_id, region_id, pane.face_id)
+        data = self.case.data
+        selected = data["settings"].get("primary_evidence", {}).get(f"{role}:{region_id}")
+        active = data["regions"].get(selected) or active_region(data, pane.frame_id, region_id, pane.face_id)
         current = next((item for item in history if active and item["region_version_id"] == active["id"]), None)
         return current or (history[0] if history else None)
 
@@ -610,7 +703,8 @@ class MainWindow(QMainWindow, Preparation):
         if not own or not conclusion.get("text", "").strip() or not conclusion.get("reasoning", "").strip():
             self.message(T["review_needed"])
             return
-        self.case.put("sessions", dict(session, status="complete", completed_at=now()), "complete_session")
+        self.case.put("sessions", dict(session, status="complete", completed_at=now(), conclusion_review_required=False),
+                      "complete_session")
         self.refresh_case()
 
     def begin_review(self):
@@ -705,9 +799,10 @@ class MainWindow(QMainWindow, Preparation):
                 self.report_page.display_report(report["id"])
             self.run_job(create_report, (root, snapshot, target), done=registered)
         else:
-            exporter = reporting.export_package if kind == "package" else reporting.export_data
-            self.run_job(partial(exporter, include_original_videos=include), (root, snapshot, target),
-                         done=lambda path: self.message(f"{T[kind + '_export']} · {path.name}"))
+            def exported(metadata):
+                self.case.audit("export", metadata)
+                self.message(f"{T[kind + '_export']} · {metadata['filename']}")
+            self.run_job(export_frozen, (kind, root, snapshot, target, include), done=exported)
 
     def import_package(self):
         if not self.may_switch():
@@ -733,12 +828,14 @@ class MainWindow(QMainWindow, Preparation):
 
     def verify_case(self):
         if self.require_case():
-            self.run_job(verify_assets, (self.case.root, self.case.snapshot()["assets"]),
+            self.run_job(verify_assets, (self.case.root, historical_assets(self.case.snapshot())),
                          done=lambda issues: QMessageBox.warning(self, T["verify_case"], "\n".join(issues))
                          if issues else self.message(T["verified"]))
 
     def tab_changed(self, index):
         self.flush_pending()
+        if index != 0:
+            self.set_editing(False)
         if index == 1:
             self.findings_page.refresh()
         elif index == 2:

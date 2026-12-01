@@ -65,7 +65,7 @@ def test_real_models_and_coordinate_mapping(model_inputs, tmp_path):
     blank.write_bytes(encode_png(np.zeros_like(image)))
     assert locate(blank, models) == {
         "faces": [], "models": {"yunet": detection["models"]["yunet"]}, "errors": [],
-        "transforms": detection["transforms"],
+        "transforms": detection["transforms"], "error_codes": {},
     }
     warm_start = time.perf_counter()
     assert not analyse(path, face["rect"], models)["errors"]

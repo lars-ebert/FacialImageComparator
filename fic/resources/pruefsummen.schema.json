@@ -1,6 +1,4 @@
 {
-  "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "pruefsummen.schema.json",
   "$defs": {
     "FileEntry": {
       "additionalProperties": false,
@@ -81,7 +79,6 @@
     "schema_version",
     "files"
   ],
-  "title": "Forensischer Gesichtsbildvergleich – Prüfsummenliste",
-  "type": "object",
-  "description": "Schema 1.0.0. JSON in UTF-8. Die Anwendung speichert Ereigniszeiten im ISO-8601-Format mit Zeitzonenoffset."
+  "title": "ChecksumList",
+  "type": "object"
 }

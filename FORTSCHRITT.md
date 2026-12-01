@@ -1,5 +1,19 @@
 # Fortschritt
 
+## Version 0.2.0 · 01.12.2026
+
+- Die Vorbereitung verbindet den Regionsbaum, die Bildansichten, den gemeinsamen Bearbeitungsmodus und die gegenüberliegende Detailansicht. Orientierte Rechtecke behalten ihre Eckpunkte im Basisbild. Die Navigation kann in beiden Bild-Tabs auf einen gemeinsamen Gesichtsmassstab gekoppelt werden.
+- Falleigenschaften, Merkmalsbefunde, primäre Belege und besondere Merkmale bleiben ihrer Bildfassung zugeordnet. Gebundene Befunde, Bewertungen und Schlussfolgerungen werden bei relevanten Änderungen zur erneuten Prüfung markiert.
+- SQLite-Version 2 übernimmt Fälle aus Version 1. Historische Zustände sind schreibgeschützt einsehbar. Rücksprünge ändern die aktive Kette atomar. Exportpakete enthalten die vorhandenen historischen Mediendateien.
+- Windows 11 mit Python 3.12.10 bestand alle 46 Tests in 24.14 s. Ubuntu 24.04 unter WSL2 mit Python 3.12.3 bestand alle 46 Tests in 25.62 s, mit Qt im Offscreen-Modus und isoliertem Netzwerk-Namensraum.
+- Der Qt-Abnahmetest importierte zwei öffentliche NASA-Fotos, führte YuNet, MediaPipe und BiSeNet lokal aus, korrigierte ein Rechteck manuell und erfasste vier Befunde. Er erzeugte einen Bericht und ein prüfbares Paket, öffnete den Fall erneut, sprang nach Anzeige der Warnung zurück und erzeugte nach einer neuen Änderung eine zweite Berichtsfassung.
+- Die Prüfungen schlossen variable Videozeitstempel, fehlende und fehlerhafte Modellgewichte, Originalhashes, eine orientierte ROI, die Nächster-Nachbar-Darstellung bei 125 Prozent Skalierung sowie verworfene Hintergrundresultate ein.
+- Die 17 gerenderten Seiten der zweiten Berichtsfassung wurden visuell kontrolliert. Die Vergleichsbilder sind nach Gesichtsregion angeordnet, die Tabellenköpfe wiederholen sich und der Bericht nennt die Modellrevisionen mit den SHA-256-Werten der verwendeten Gewichte.
+- Eine Sicherung eines SQLite-Falls der Version 1 behielt bei der Migration alle fünf Ereignisse, alle Kennungen und die SHA-256-Werte ihrer acht Dateien.
+- Die separaten PyInstaller-Pakete wurden auf Windows und Ubuntu unter WSL2 gebaut und gestartet. Windows zeigte den geöffneten Demonstrationsfall. Der Ubuntu-Start lief im Offscreen-Modus ohne Netzwerkzugang.
+
+Die Abschnitte unten dokumentieren den früheren Abnahmestand der Version 0.1.0.
+
 ## Umgesetzt
 
 - Der manuelle Ablauf führt durch die vier deutschen Reiter. SQLite, die Originaldateien, versionierte Bildausschnitte und das Bearbeitungsprotokoll bleiben im lokalen Fallordner.

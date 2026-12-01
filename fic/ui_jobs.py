@@ -18,6 +18,7 @@ class Jobs(QObject):
         self._io = ThreadPoolExecutor(max_workers=3, thread_name_prefix="fic-io")
         self._native = None
         self._running = {}
+        self._futures = {}
         self._keys = {}
         self._waiting = {}
         self._sequence = 0
@@ -41,7 +42,8 @@ class Jobs(QObject):
             self._reset_native()
             failed(error)
             return
-        self._running[serial] = spec
+        self._running[serial] = (*spec, self._native if native else None)
+        self._futures[serial] = future
         if key is not None:
             self._keys[key] = serial
         self.activity.emit(len(self._running))
@@ -56,8 +58,9 @@ class Jobs(QObject):
 
     @Slot(int, object, object)
     def _deliver(self, serial, value, error):
-        func, args, done, failed, native, key = self._running.pop(serial)
-        if isinstance(error, BrokenProcessPool):
+        func, args, done, failed, native, key, pool = self._running.pop(serial)
+        self._futures.pop(serial, None)
+        if isinstance(error, BrokenProcessPool) and self._native is pool:
             self._reset_native()
         self._keys.pop(key, None)
         waiting = self._waiting.pop(key, None)
@@ -81,8 +84,13 @@ class Jobs(QObject):
         return len(self._running)
 
     def close(self):
-        self._waiting.clear()
+        self.cancel_pending()
         self._io.shutdown(wait=True, cancel_futures=True)
         if self._native is not None:
             self._native.shutdown(wait=True, cancel_futures=True)
             self._native = None
+
+    def cancel_pending(self):
+        self._waiting.clear()
+        for future in tuple(self._futures.values()):
+            future.cancel()

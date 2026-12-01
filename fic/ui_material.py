@@ -5,6 +5,7 @@ import json
 import mimetypes
 from collections import OrderedDict
 from functools import lru_cache, partial
+from hashlib import sha256
 from pathlib import Path
 from threading import Lock
 
@@ -16,12 +17,13 @@ from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QInputDialog
 
 from . import imaging, inference, video
-from .store import new_id, sha256_file, write_asset
+from .alignment import eye_angle, model_points
+from .store import json_bytes, new_id, sha256_file, write_asset
 from .terms import format_number, label
 from .ui_text import T
 
 ROLES = ("trace", "reference")
-STILLS = {".jpg", ".jpeg", ".png", ".tif", ".tiff"}
+STILLS = {".jpg", ".jpeg", ".png", ".tif", ".tiff", ".bmp"}
 RASTER_LIMIT = 48 * 1024 * 1024
 _RASTERS = OrderedDict()
 _RASTER_LOCK = Lock()
@@ -82,12 +84,15 @@ def store_original(root, source, role, material_id):
     return asset, material
 
 
-def frame_asset(root, role, frame_id, data):
-    return write_asset(root, f"bilder/{'spurenmaterial' if role == 'trace' else 'referenzmaterial'}/{frame_id}.png", data, "image/png")
+def frame_asset(root, role, frame_id, data, **metadata):
+    return write_asset(root, f"bilder/{'spurenmaterial' if role == 'trace' else 'referenzmaterial'}/{frame_id}.png",
+                       data, "image/png", **metadata)
 
 
-def written_frame(root, role, frame_id, data):
-    return frame_asset(root, role, frame_id, data), thumbnail(data)
+def written_frame(root, role, frame_id, data, material, metadata):
+    return frame_asset(root, role, frame_id, data, parent_asset_id=material["asset_id"],
+                       parent_revision=material["revision"], parameters=metadata,
+                       component="fic.video" if material["kind"] == "video" else "fic.imaging"), thumbnail(data)
 
 
 def thumbnail(source):
@@ -95,11 +100,11 @@ def thumbnail(source):
         image = QImage(str(source))
     else:
         image = QImage.fromData(source)
-    return image.scaled(54, 38, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation)
+    return image.scaled(54, 38, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.FastTransformation)
 
 
-def write_json_asset(root, path, value):
-    return write_asset(root, path, json.dumps(value, ensure_ascii=False, allow_nan=False).encode("utf-8"), "application/json")
+def write_json_asset(root, path, value, **metadata):
+    return write_asset(root, path, json_bytes(value), "application/json", **metadata)
 
 
 def render_scene(source, adjustments, mask, landmarks):
@@ -125,33 +130,51 @@ def render_scene(source, adjustments, mask, landmarks):
     return picture, overlay, points
 
 
+def render_crop_picture(source, adjustments, geometry):
+    return QImage.fromData(imaging.encode_png(imaging.render_pixels(read_preview(source), adjustments, geometry)))
+
+
 def derive_region(root, source, record, role, *, mask=None, shape=None):
     result = dict(record)
     records = []
     prefix = f"vorbereitung/{role}/{record['id']}"
-    rect = record.get("rect")
+    rect = record.get("quad") or record.get("rect")
+    parent = {"parent_asset_id": record.get("source_asset_id"), "parent_revision": record.get("source_revision"),
+              "component": "fic.imaging", "region_version_id": record["id"]}
+    adjusted = dict(record.get("adjustments", {}))
+    if record.get("quad"):
+        adjusted["rotation"] = adjusted.get("rotation", 0) - record.get("quad_rotation", 0)
+        if adjusted["rotation"] > 180 or adjusted["rotation"] < -180:
+            adjusted["rotation"] = (adjusted["rotation"] + 180) % 360 - 180
+        adjusted["mirror"] = adjusted.get("mirror", False) != record.get("quad_mirror", False)
     if rect is not None and not record.get("deleted"):
         pixels = read_preview(source)
         crop_data = imaging.encode_png(imaging.render_pixels(pixels, {}, rect))
-        crop = write_asset(root, prefix + "_ausschnitt.png", crop_data, "image/png")
+        crop = write_asset(root, prefix + "_ausschnitt.png", crop_data, "image/png", **parent,
+                           parameters={"geometry": rect, "adjustments": {}})
         records.append(("assets", crop))
         result["crop_asset_id"] = crop["id"]
         result["display_asset_id"] = crop["id"]
-        if record.get("adjustments") and any(
-            record["adjustments"].get(key, default) != default
+        if any(
+            adjusted.get(key, default) != default
             for key, default in imaging.DEFAULT_ADJUSTMENTS.items()
         ):
-            png = imaging.encode_png(imaging.render_pixels(pixels, record["adjustments"], rect))
-            asset = write_asset(root, prefix + "_bearbeitet.png", png, "image/png")
+            png = imaging.encode_png(imaging.render_pixels(pixels, adjusted, rect))
+            asset = write_asset(root, prefix + "_bearbeitet.png", png, "image/png", **parent,
+                                parameters={"geometry": rect, "adjustments": adjusted})
             records.append(("assets", asset))
             result["display_asset_id"] = asset["id"]
         height, width = pixels.shape[:2]
-        result["display_transform"] = list(imaging.view_affine(width, height, record.get("adjustments", {}), rect))
+        result["crop_transform"] = list(imaging.view_affine(width, height, {}, rect))
+        result["display_transform"] = list(imaging.view_affine(width, height, adjusted, rect))
+        result["transform_sha256"] = sha256(json_bytes({
+            "crop_transform": result["crop_transform"], "display_transform": result["display_transform"],
+        })).hexdigest()
     else:
         result["crop_asset_id"] = result["display_asset_id"] = None
     if mask is not None:
         data = imaging.polygon_mask(*shape, mask)
-        asset = write_asset(root, prefix + "_maske.png", data, "image/png")
+        asset = write_asset(root, prefix + "_maske.png", data, "image/png", **parent, parameters={"polygon": mask})
         records.append(("assets", asset))
         result["mask_asset_id"] = asset["id"]
         result["mask_polygon"] = mask
@@ -162,29 +185,47 @@ def derive_region(root, source, record, role, *, mask=None, shape=None):
 def render_frame_version(root, source, role, frame, adjustments):
     identifier = new_id()
     path = f"vorbereitung/{role}/{identifier}_bearbeitet.png"
-    derived = write_asset(root, path, imaging.render_png(source, adjustments), "image/png")
+    derived = write_asset(root, path, imaging.render_png(source, adjustments), "image/png",
+                          parent_asset_id=frame["asset_id"], parent_revision=frame["revision"],
+                          parameters=adjustments, component="fic.imaging")
     return derived, list(imaging.view_affine(frame["width"], frame["height"], adjustments))
+
+
+def store_view_update(root, source, role, frame, regions, adjustments):
+    asset, transform = render_frame_version(root, source, role, frame, adjustments)
+    records = [("assets", asset), ("frames", {**frame, "view": adjustments, "view_asset_id": asset["id"],
+        "view_transform": transform, "view_transform_sha256": sha256(json_bytes(transform)).hexdigest()})]
+    for region in regions:
+        revision = {**region, "id": new_id(), "previous_id": region["id"], "adjustments": adjustments}
+        records.extend(derive_region(root, source, revision, role))
+    return records
 
 
 def store_analysis(root, source, face, result, frame, role, catalog):
     top = f"vorbereitung/{role}/{face['id']}_{new_id()}"
+    provenance = {"parent_asset_id": frame["asset_id"], "parent_revision": frame.get("revision"),
+                  "component": "fic.inference", "parameters": {"selected_face": face["rect"]}}
     clean = {key: value for key, value in result.items() if key not in {"mask", "mask_model_output"}}
     records = []
     if result.get("mask_model_output"):
         original_mask = write_asset(root, top + "_maske_modellraster.png", result["mask_model_output"], "image/png")
         records.append(("assets", original_mask))
         clean["mask_model_output_asset_id"] = original_mask["id"]
-    raw = write_json_asset(root, top + "_modellausgabe.json", clean)
+    raw = write_json_asset(root, top + "_modellausgabe.json", clean, **provenance)
     records.append(("assets", raw))
     points = result.get("landmarks")
+    alignment = face.get("alignment") if (face.get("alignment") or {}).get("method") == "manual" else model_points(
+        points, face.get("points"), frame["width"], frame["height"])
+    rotation = eye_angle(alignment or {})
+    view = frame.get("view") or ({"rotation": round(rotation)} if rotation is not None else {})
     point_id = None
     if points:
-        point_data = write_json_asset(root, top + "_orientierungspunkte.json", {"points": points})
+        point_data = write_json_asset(root, top + "_orientierungspunkte.json", {"points": points}, **provenance)
         records.append(("assets", point_data))
         point_id = point_data["id"]
     mask_id = None
     if result.get("mask"):
-        mask_data = write_asset(root, top + "_modellmaske.png", result["mask"], "image/png")
+        mask_data = write_asset(root, top + "_modellmaske.png", result["mask"], "image/png", **provenance)
         records.append(("assets", mask_data))
         mask_id = mask_data["id"]
     region_ids = {item["id"]: item for item in catalog["regions"]}
@@ -192,21 +233,24 @@ def store_analysis(root, source, face, result, frame, role, catalog):
     for proposal in result.get("regions", []):
         if proposal["region_id"] not in region_ids:
             continue
+        region_id = new_id()
         region = {
-            "id": new_id(), "frame_id": frame["id"], "face_id": face["id"],
+            "id": region_id, "logical_id": region_id, "frame_id": frame["id"], "face_id": face["id"],
             "region_id": proposal["region_id"], "rect": proposal["rect"],
             "method": {"face_rectangle": "automatic", "landmark_bounds": "landmarks",
                        "mask_bounds": "segmentation"}.get(proposal["method"], proposal["method"]),
             "determination": "automatic",
-            "adjustments": {}, "side_assignment": proposal.get("side_assignment", "unknown"),
+            "adjustments": view, "side_assignment": proposal.get("side_assignment", "unknown"),
             "mask_asset_id": mask_id, "original_mask_asset_id": mask_id, "landmarks_asset_id": point_id,
             "model_output_asset_id": raw["id"], "annotations": [],
+            "source_asset_id": frame["asset_id"], "source_revision": frame.get("revision"),
         }
         proposed = derive_region(root, source, region, role)
         records.extend(proposed)
         proposals.append(proposed[-1][1])
     update = dict(face, model_output_asset_id=raw["id"], mask_asset_id=mask_id, landmarks_asset_id=point_id,
-                  processing="failed" if result.get("errors") else "complete", model_errors=result.get("errors", []))
+                  processing="failed" if result.get("errors") else "complete", model_errors=result.get("errors", []),
+                  alignment=alignment, model_error_codes=result.get("error_codes", {}))
     return records, proposals, update
 
 
@@ -222,6 +266,14 @@ def active_region(data, frame_id, region_id, face_id=None):
                        and entry.get("determination") in {"manual", "confirmed"}), None)
     active = definitive or next((row for row in regions if not row.get("proposal_only")), None)
     return None if not active or active.get("deleted") else active
+
+
+def region_identity(data, region):
+    if region.get("logical_id"):
+        return region["logical_id"]
+    while region.get("previous_id") and region["previous_id"] in data["regions"]:
+        region = data["regions"][region["previous_id"]]
+    return region.get("logical_id", region["id"])
 
 
 class Preparation:
@@ -320,7 +372,7 @@ class Preparation:
             pane.frames.setCurrentIndex(max(0, pane.frames.findData(target)))
         return frames
 
-    def change_material(self, pane, material_id, *, restore=False):
+    def change_material(self, pane, material_id, *, restore=False, frame_id=None):
         if not self.case:
             return
         pane.material_id = material_id
@@ -332,13 +384,13 @@ class Preparation:
         pane.video_panel.setVisible(is_video)
         frames = self.refresh_frames(pane)
         settings = self.case.data["settings"]
-        desired = settings.get("selected_frames", {}).get(pane.role)
+        desired = frame_id or settings.get("selected_frames", {}).get(pane.role)
         frame = next((item for item in frames if item["id"] == desired), frames[-1] if frames else None)
         self.change_frame(pane, frame["id"] if frame else None, restore=restore)
         if is_video:
             meta = material.get("metadata", {})
             pane.set_timeline(0, meta.get("duration", meta.get("duration_seconds", 0)))
-            if not frame and meta and self.path(material["asset_id"]):
+            if not restore and not frame and meta and self.path(material["asset_id"]):
                 self.seek_video(pane, seconds=0)
 
     def change_frame(self, pane, frame_id, *, restore=False):
@@ -349,6 +401,9 @@ class Preparation:
         pane.native_token += 1
         pane.seek_serial += 1
         pane.paint_serial += 1
+        pane.localizing = pane.analysing = None
+        pane.region_tokens.clear()
+        pane.view_timer.stop()
         pane.frame_id = frame_id
         pane.preview = None
         pane.notification = None
@@ -360,9 +415,11 @@ class Preparation:
         pane.face_id = settings.get("selected_faces", {}).get(frame_id)
         selected = settings.get("selected_frames", {}).get(pane.role)
         if selected != frame_id and not restore:
-            if selected:
-                self.case.batch([], action="change_selected_frame", invalidate={"frame_id": selected, "role": pane.role})
-            self.change_settings("selected_frames", pane.role, frame_id)
+            from copy import deepcopy
+            new_settings = deepcopy(settings)
+            new_settings.setdefault("selected_frames", {})[pane.role] = frame_id
+            self.case.batch([], action="change_selected_frame", fields={"settings": new_settings},
+                            invalidate={"frame_id": selected, "role": pane.role} if selected else None)
         self.refresh_frames(pane, frame_id)
         self.prepare_region_changed(pane)
         if frame and frame.get("localization") in {None, "pending", "running", "cancelled"} and not pane.face_id and not restore:
@@ -386,8 +443,8 @@ class Preparation:
             for item in regions:
                 pane.versions.addItem(self.short_version(item), item["id"])
             pane.versions.setCurrentIndex(max(0, pane.versions.findData(region["id"] if region else None)))
-        if region and region.get("adjustments"):
-            pane.reset_adjustments(region["adjustments"])
+        self.refresh_tree()
+        self.update_edit_geometry(pane)
         self.render_material(pane)
 
     def frame_position(self, frame):
@@ -435,7 +492,8 @@ class Preparation:
                 self.import_done(role)
 
         failed = (lambda error: self.import_failed(role, error)) if imported else None
-        self.run_job(written_frame, (self.case.root, role, frame_id, data), done=ready, failure=failed,
+        self.run_job(written_frame, (self.case.root, role, frame_id, data, self.case.data["materials"][material["id"]], metadata),
+                     done=ready, failure=failed,
                      failure_pane=self.panes[role])
 
     def seek_video(self, pane, *, seconds=None, direction=0):
@@ -485,7 +543,7 @@ class Preparation:
             self.store_frame(material, pane.preview)
 
     def render_material(self, pane):
-        if not self.case:
+        if not self.case or self.loupe_role == pane.role:
             return
         frame = self.case.data["frames"].get(pane.frame_id)
         source = pane.preview[0] if pane.preview else self.path(frame["asset_id"]) if frame else None
@@ -508,10 +566,10 @@ class Preparation:
                                for item in self.case.data["faces"].values() if item["frame_id"] == frame["id"]]
                 for region in self.case.data["catalog"]["regions"]:
                     entry = active_region(self.case.data, frame["id"], region["id"], pane.face_id)
-                    if entry and entry.get("rect"):
-                        rectangles.append((("region", entry["id"]), entry["rect"], bool(focus and entry["id"] == focus["id"])))
-                if focus and focus.get("rect") and not any(item[0][1] == focus["id"] for item in rectangles):
-                    rectangles.append((("region", focus["id"]), focus["rect"], True))
+                    hidden = self.case.data["settings"].get("hidden_regions", {})
+                    if entry and entry.get("rect") and not hidden.get(region_identity(self.case.data, entry)):
+                        rectangles.append((("region", entry["id"]), entry.get("quad") or entry["rect"],
+                                           bool(focus and entry["id"] == focus["id"])))
             face = self.case.data["faces"].get(pane.face_id, {})
             if pane.overlays["mask"].isChecked():
                 mask = self.path((focus or {}).get("mask_asset_id") or face.get("mask_asset_id"))
@@ -523,9 +581,12 @@ class Preparation:
         serial = pane.paint_serial
 
         def place(scene):
-            if pane.paint_serial == serial:
+            if pane.paint_serial == serial and self.loupe_role != pane.role:
                 picture, overlay, landmarks = scene
                 pane.viewer.set_picture(picture, affine, dims, rectangles=rectangles, mask=overlay, points=landmarks, notes=notes)
+                if pane.detail_return:
+                    pane.viewer.apply_bookmark(pane.detail_return)
+                    pane.detail_return = None
                 if not getattr(pane, "notification", None):
                     sharpness = meta.get("laplacian_variance")
                     depth = meta.get("bit_depth") or "–"
@@ -539,35 +600,61 @@ class Preparation:
         kind, identifier = value
         if kind == "face":
             self.select_face(pane, identifier)
+            self.mark_tree((pane.role, kind, identifier), remember=True)
         elif kind == "region":
             row = self.case.data["regions"][identifier]
             pane.region.setCurrentIndex(pane.region.findData(row["region_id"]))
             pane.versions.setCurrentIndex(pane.versions.findData(identifier))
+            self.mark_tree((pane.role, kind, region_identity(self.case.data, row)), remember=True)
+            self.update_edit_geometry(pane)
 
     def start_rectangle(self, pane, action):
         if not self.require_case() or not pane.frame_id or pane.preview:
             self.message(T["no_frame"])
             return
+        if self.edit_role != pane.role:
+            self.leave_detail()
+        self.edit_role = pane.role
+        self.set_editing(True)
         pane.draw_action = action
         active = self.case.data["regions"].get(pane.versions.currentData())
-        rect = active.get("rect") if action == "edit" and active else None
+        rect = (active.get("quad") or active.get("rect")) if action == "edit" and active else None
         pane.viewer.edit("rect", rect)
         pane.viewer.setFocus()
         self.statusBar().showMessage(T["edit_rect" if rect else "draw_rect"], 7000)
 
-    def rectangle_drawn(self, pane, rect):
-        if not self.case or not pane.frame_id or not pane.draw_action:
+    def rectangle_drawn(self, pane, gesture):
+        if not self.case or not pane.frame_id or self.loupe_role == pane.role:
             return
+        quad = gesture["quad"] if isinstance(gesture, dict) else None
+        if quad:
+            frame = self.case.data["frames"][pane.frame_id]
+            w, h = frame["width"], frame["height"]
+            xs, ys = zip(*quad)
+            rect = [max(0, min(xs)), max(0, min(ys)), min(w, max(xs)), min(h, max(ys))]
+        else:
+            rect = gesture
         if rect[2] - rect[0] < 3 or rect[3] - rect[1] < 3:
             self.message(T["too_small"])
             return
         action, pane.draw_action = pane.draw_action, None
+        if action is None and isinstance(gesture, dict) and not gesture["editing"]:
+            regions = self.case.data["catalog"]["regions"]
+            choice, ok = QInputDialog.getItem(self, "Region zuordnen", "Gesichtsregion",
+                                             [item["label"] for item in regions], 0, False)
+            if not ok:
+                return
+            catalog_id = next(item["id"] for item in regions if item["label"] == choice)
+            with QSignalBlocker(pane.region):
+                pane.region.setCurrentIndex(pane.region.findData(catalog_id))
         if action == "face":
             face = {"id": new_id(), "frame_id": pane.frame_id, "rect": rect, "method": "manual", "processing": "pending"}
             self.case.put("faces", face, "manual_face")
             self.select_face(pane, face["id"])
         else:
-            self.add_region(pane, rect)
+            self.add_region(pane, rect, quad=quad)
+        if action is not None:
+            self.update_edit_geometry(pane)
 
     def select_face(self, pane, identifier, *, automatic=False):
         if not self.case or not identifier:
@@ -586,7 +673,8 @@ class Preparation:
             pane.notification = None
         self.prepare_region_changed(pane)
         self.refresh_findings()
-        self.infer_face(pane, identifier)
+        if self.case.data["faces"][identifier].get("processing") not in {"complete", "failed"}:
+            self.infer_face(pane, identifier)
 
     def locate_frame(self, pane, frame_id):
         if not self.case or not frame_id or pane.frame_id != frame_id:
@@ -598,8 +686,10 @@ class Preparation:
         token = pane.native_token
         pane.notification = T["processing_busy"]
         pane.info.setText(pane.notification)
+        pane.localizing = frame_id
         def failed(error):
             if pane.frame_id == frame_id and pane.native_token == token:
+                pane.localizing = None
                 self.case.put("frames", dict(self.case.data["frames"][frame_id], localization="failed"), "localize_failed")
                 self.handle_error(error, pane)
         self.run_job(inference.locate, (path, self.model_directory), native=True, key=("locate", pane.role),
@@ -613,8 +703,10 @@ class Preparation:
         def apply(raw):
             if pane.frame_id != frame["id"] or pane.native_token != token:
                 return
+            pane.localizing = None
             outcome = "failed" if result.get("errors") else "complete"
-            update = dict(self.case.data["frames"][frame["id"]], localization=outcome, localization_asset_id=raw["id"])
+            update = dict(self.case.data["frames"][frame["id"]], localization=outcome, localization_asset_id=raw["id"],
+                          localization_errors=result.get("error_codes", {}))
             faces = [dict(entry, id=new_id(), frame_id=frame["id"], method="automatic", processing="pending") for entry in result.get("faces", [])]
             self.case.batch([("assets", raw), ("frames", update), *(("faces", face) for face in faces)], action="localize_faces")
             if len(faces) == 1:
@@ -626,11 +718,15 @@ class Preparation:
             elif faces:
                 pane.notification = T["face_pick"]
             else:
-                pane.notification = " ".join([T["face_none"], *result.get("errors", [])])
+                errors = result.get("errors", [])
+                pane.notification = (" ".join(errors) + " Manuelle Bearbeitung ist verfügbar.") if errors else T["face_none"]
             pane.info.setText(pane.notification)
+            self.refresh_tree()
             self.render_material(pane)
 
-        self.run_job(write_json_asset, (self.case.root, directory, result), done=apply, failure_pane=pane)
+        write_detection = partial(write_json_asset, parent_asset_id=frame["asset_id"],
+                                  parent_revision=frame.get("revision"), component="fic.inference")
+        self.run_job(write_detection, (self.case.root, directory, result), done=apply, failure_pane=pane)
 
     def infer_face(self, pane, face_id):
         if not self.case or not face_id:
@@ -641,6 +737,7 @@ class Preparation:
         pane.native_token += 1
         token = pane.native_token
         pane.info.setText(T["processing_busy"])
+        pane.analysing = face_id
 
         def attach(value):
             if pane.native_token != token or pane.frame_id != frame["id"] or pane.face_id != face_id:
@@ -651,6 +748,7 @@ class Preparation:
         def apply(value):
             if pane.native_token != token or pane.frame_id != frame["id"] or pane.face_id != face_id:
                 return
+            pane.analysing = None
             records, proposals, update = value
             replaced = []
             for proposal in proposals:
@@ -659,7 +757,16 @@ class Preparation:
                     proposal["proposal_only"] = True
                 elif old:
                     proposal["previous_id"] = old["id"]
+                    proposal["logical_id"] = region_identity(self.case.data, old)
                     replaced.append({"region_version_id": old["id"]})
+            latest = self.case.data["frames"][frame["id"]]
+            angle = eye_angle(update.get("alignment") or {})
+            if angle is not None and not (latest.get("view") or latest.get("alignment_applied")):
+                view = {**imaging.DEFAULT_ADJUSTMENTS, "rotation": round(angle)}
+                latest = {**latest, "view": view, "view_transform": list(imaging.view_affine(frame["width"], frame["height"], view)),
+                          "alignment_applied": True, "alignment_reference": update["alignment"]}
+                records.append(("frames", latest))
+                pane.reset_adjustments(view)
             self.case.batch([*records, ("faces", update)], action="analyse_face", invalidate=replaced)
             pane.notification = " ".join(update["model_errors"]) or T["processing_done"]
             pane.info.setText(pane.notification)
@@ -668,13 +775,14 @@ class Preparation:
 
         def failed(error):
             if pane.native_token == token and pane.frame_id == frame["id"] and pane.face_id == face_id:
+                pane.analysing = None
                 self.case.put("faces", dict(self.case.data["faces"][face_id], processing="failed"), "analyse_failed")
                 self.handle_error(error, pane)
 
         self.run_job(inference.analyse, (source, face["rect"], self.model_directory), native=True,
                      key=("analyse", pane.role), done=attach, failure=failed)
 
-    def add_region(self, pane, rect):
+    def add_region(self, pane, rect, *, quad=None):
         if not self.case or not pane.frame_id or pane.preview:
             self.message(T["no_frame"])
             return
@@ -682,7 +790,9 @@ class Preparation:
         if not region:
             return
         previous = active_region(self.case.data, pane.frame_id, region["id"], pane.face_id)
-        properties = {"rect": rect, "side_assignment": region["side"], "adjustments": dict(pane.adjustments),
+        properties = {"rect": rect, "quad": quad, "quad_rotation": pane.adjustments.get("rotation", 0),
+                      "quad_mirror": pane.adjustments.get("mirror", False), "side_assignment": region["side"],
+                      "adjustments": dict(pane.adjustments),
                       "method": "manual", "determination": "manual", "annotations": []}
         if rect is None:
             properties["visibility"] = "hidden"
@@ -706,6 +816,8 @@ class Preparation:
                       previous_id=previous["id"] if previous else None, determination="manual",
                       method="manual", proposal_only=False, deleted=False)
         record.update(properties)
+        record.update(logical_id=region_identity(self.case.data, previous) if previous else record["id"],
+                      source_asset_id=frame["asset_id"], source_revision=frame.get("revision"))
         source = self.path(frame["asset_id"])
         context = (frame["id"], pane.face_id, region_id)
         token = new_id()
@@ -713,7 +825,7 @@ class Preparation:
         original_region_id = previous["id"] if previous else None
 
         def record_region(records):
-            if pane.region_tokens.get(context) != token:
+            if pane.region_tokens.get(context) != token or pane.frame_id != frame["id"]:
                 return
             pane.region_tokens.pop(context, None)
             current = active_region(self.case.data, frame["id"], region_id, context[1])
@@ -759,22 +871,31 @@ class Preparation:
 
     def commit_view(self, pane):
         if not self.case or not pane.frame_id or pane.preview:
-            self.message(T["no_frame"])
             return
-        region = self.case.data["regions"].get(pane.versions.currentData())
+        pane.view_timer.stop()
         adjustments = {} if pane.original_mode else dict(pane.adjustments)
-        if region:
-            self.revise_region(pane, adjustments=adjustments)
-        else:
-            frame = self.case.data["frames"][pane.frame_id]
-            if not self.flush_pending():
+        state = self.case.data
+        frame = state["frames"][pane.frame_id]
+        if ((imaging.DEFAULT_ADJUSTMENTS | frame.get("view", {})) == (imaging.DEFAULT_ADJUSTMENTS | adjustments)
+                or not self.flush_pending()):
+            return
+        contexts = {(row["region_id"], row.get("face_id")) for row in state["regions"].values()
+                    if row["frame_id"] == frame["id"]}
+        regions = [{**entry, "logical_id": region_identity(state, entry)}
+                   for region_id, face in sorted(contexts, key=lambda pair: (pair[0], pair[1] or ""))
+                   if (entry := active_region(state, frame["id"], region_id, face))]
+
+        def written(records):
+            if pane.frame_id != frame["id"] or (not pane.original_mode and pane.adjustments != adjustments):
                 return
-            def written(value):
-                asset, transform = value
-                update = dict(self.case.data["frames"][frame["id"]], view=adjustments,
-                              view_asset_id=asset["id"], view_transform=transform)
-                self.case.batch([("assets", asset), ("frames", update)], action="view_commit",
-                                invalidate={"frame_id": frame["id"]})
-                self.refresh_findings()
-            self.run_job(render_frame_version, (self.case.root, self.path(frame["asset_id"]), pane.role, frame, adjustments),
-                         key=("frame_view", frame["id"]), done=written, failure_pane=pane)
+            current = self.case.data
+            if any((active_region(current, entry["frame_id"], entry["region_id"], entry.get("face_id")) or {}).get("id")
+                   != entry["id"] for entry in regions):
+                self.commit_view(pane)
+                return
+            self.case.batch(records, action="view_commit", invalidate={"frame_id": frame["id"]})
+            self.prepare_region_changed(pane)
+            self.refresh_findings()
+
+        self.run_job(store_view_update, (self.case.root, self.path(frame["asset_id"]), pane.role, frame, regions, adjustments),
+                     key=("frame_view", frame["id"]), done=written, failure_pane=pane)

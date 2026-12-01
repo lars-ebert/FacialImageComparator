@@ -7,7 +7,7 @@ from PySide6.QtWidgets import (
     QSplitter, QStyledItemDelegate, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget,
 )
 
-from .domain import comparison_hint
+from .domain import detailed_comparison_hint, feature_state
 from .store import new_id, now
 from .terms import format_time, label
 from .ui_findings import answer_text, combo, image_from_path, make_text
@@ -30,6 +30,22 @@ class ComparisonDelegate(QStyledItemDelegate):
             option.palette.setColor(QPalette.ColorRole.HighlightedText, QColor("#49320e"))
 
 
+def comparison_description(finding, question):
+    row = finding or {}
+    key = question["id"]
+    answer = row.get("answers", {}).get(key)
+    detail = row.get("features", {}).get(key, {})
+    text = answer_text(answer, question)
+    additional = detail.get("description")
+    lines = [text] if answer not in (None, [], "") else []
+    if additional and additional != text:
+        lines.append(additional)
+    presence = detail.get("presence")
+    if presence not in (None, "unknown"):
+        lines.append(label("presence", presence))
+    return "\n".join(lines) or T["no_answer"]
+
+
 class ComparisonPage(QWidget):
     def __init__(self, window):
         super().__init__()
@@ -45,9 +61,9 @@ class ComparisonPage(QWidget):
         outer.addWidget(heading)
         outer.addWidget(field_label(T["compare_note"]))
         split = QSplitter(Qt.Orientation.Vertical)
-        self.table = QTableWidget(0, 5)
+        self.table = QTableWidget(0, 7)
         self.table.setObjectName("comparison_table")
-        self.table.setHorizontalHeaderLabels(T["comparison_headers"])
+        self.table.setHorizontalHeaderLabels((*T["comparison_headers"], "Spur beurteilbar", "Referenz beurteilbar"))
         self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self.table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
         self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
@@ -102,6 +118,8 @@ class ComparisonPage(QWidget):
         self.scale_label = field_label(T["scale"])
         conclusion.addRow(self.scale_label, self.scale)
         scrolled.addLayout(conclusion)
+        self.open_items = field_label("")
+        scrolled.addWidget(self.open_items)
         self.complete_primary = button("complete_primary", window.complete_session)
         self.begin_review = button("review_start", window.begin_review)
         self.complete_review = button("review_complete", window.complete_session)
@@ -144,14 +162,16 @@ class ComparisonPage(QWidget):
             self.table.setRowCount(len(self.rows))
             for index, row in enumerate(self.rows):
                 region, question, left, right, comparison = row
-                hint = "review" if (comparison or {}).get("requires_review") else comparison_hint(left, right, question)
+                hint = "review" if (comparison or {}).get("requires_review") else detailed_comparison_hint(left, right, question)
                 if current == (region["id"], question["id"]):
                     choose = index
                 fields = (region["label"] + " · " + question["label"],
-                          answer_text((left or {}).get("answers", {}).get(question["id"]), question),
-                          answer_text((right or {}).get("answers", {}).get(question["id"]), question),
+                          comparison_description(left, question),
+                          comparison_description(right, question),
                           label("comparison_hint", hint),
-                          label("comparison_result", (comparison or {}).get("result", "pending")))
+                          label("comparison_result", (comparison or {}).get("result", "pending")),
+                          label("assessability", feature_state(left, question["id"])),
+                          label("assessability", feature_state(right, question["id"])))
                 for col, value in enumerate(fields):
                     item = QTableWidgetItem(value)
                     item.setToolTip(value)
@@ -163,6 +183,12 @@ class ComparisonPage(QWidget):
             if self.rows:
                 self.table.setCurrentCell(choose, 0)
         self.table.resizeRowsToContents()
+        issues = sum(detailed_comparison_hint(left, right, question) in {"open", "unilateral", "review"}
+                     or bool((comparison or {}).get("requires_review"))
+                     for _, question, left, right, comparison in self.rows)
+        self.open_items.setText((f"{issues} offene, einseitige oder erneut zu prüfende Merkmale."
+                                + (" Schlussfolgerung erneut prüfen." if (session or {}).get("conclusion_review_required") else ""))
+                                if session else "")
         current_conclusion = (session or {}).get("conclusion", {})
         for key, widget in self.conclusion.items():
             widget.setEnabled(bool(session))
@@ -263,7 +289,7 @@ class ComparisonPage(QWidget):
         if index is not None:
             self.rows[index] = self.current
             self.table.item(index, 4).setText(label("comparison_result", saved["result"]))
-            self.table.item(index, 3).setText(label("comparison_hint", comparison_hint(left, right, question)))
+            self.table.item(index, 3).setText(label("comparison_hint", detailed_comparison_hint(left, right, question)))
         self.comparison_dirty = False
         self.window.set_save_state("saved")
         return True

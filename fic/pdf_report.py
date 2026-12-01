@@ -29,8 +29,9 @@ from reportlab.pdfgen.canvas import Canvas
 from reportlab.platypus import Image, LongTable, Paragraph, SimpleDocTemplate, Spacer, TableStyle
 
 from . import __version__
-from .domain import comparison_hint
-from .store import safe_path
+from .domain import detailed_comparison_hint, feature_state
+from .alignment import documented_reference
+from .store import history_index, safe_path
 from .terms import TITLE, format_number, format_time, label
 
 
@@ -79,6 +80,7 @@ def _status(snapshot):
         {role for _, role in current} != set(ROLES)
         or not (primary.get("conclusion", {}).get("text") or "").strip()
         or any(f.get("status", "unreviewed") != "reviewed" for f in current.values())
+        or primary.get("conclusion_review_required")
     )
     if incomplete:
         return "incomplete"
@@ -186,7 +188,7 @@ class Report:
                     raster = PillowImage.fromarray((np.asarray(source, dtype=np.uint16) >> 8).astype(np.uint8))
                 elif source.mode not in {"RGB", "RGBA", "L"}:
                     raster = source.convert("RGB")
-                raster.thumbnail((1400, 1000))
+                raster.thumbnail((1400, 1000), PillowImage.Resampling.NEAREST)
                 width, height = raster.size
                 target = BytesIO()
                 raster.save(target, format="PNG")
@@ -199,14 +201,16 @@ class Report:
         return [graphic, self.paragraph(caption, self.small)]
 
     def image_rows(self, pictures: dict):
-        count = max((len(items) for items in pictures.values()), default=0)
-        if not count:
-            return
-        rows = [
-            [pictures[role][index] if index < len(pictures[role]) else "" for role in ROLES]
-            for index in range(count)
-        ]
-        self.table([label("role", item) for item in ROLES], rows, [85, 85])
+        self.grouped_image_rows({None: pictures})
+
+    def grouped_image_rows(self, groups):
+        rows = []
+        for pictures in groups.values():
+            count = max(len(pictures[role]) for role in ROLES)
+            rows.extend([pictures[role][index] if index < len(pictures[role]) else "" for role in ROLES]
+                        for index in range(count))
+        if rows:
+            self.table([label("role", item) for item in ROLES], rows, [85, 85])
 
     def material(self):
         self.chapter(2)
@@ -238,9 +242,14 @@ class Report:
 
     def preparation(self):
         self.chapter(4)
+        reference = documented_reference(self.snapshot)
+        if reference["method"] != "relative":
+            self.field("Gemeinsamer Anzeigemassstab", "Auge–Kinn" if reference["method"] == "chin" else "Augenabstand")
+            for role, value in reference["roles"].items():
+                self.field(label("role", role), f"{format_number(round(value['length'], 3))} px · {value['frame_id']}")
         frames = self.snapshot["frames"]
         regions = self.snapshot["regions"]
-        pictures = {role: [] for role in ROLES}
+        pictures = {region_id: {role: [] for role in ROLES} for region_id in self.regions}
         for frame in sorted(frames.values(), key=lambda entry: _role(self.frame_parts(entry)[0])):
             material, position = self.frame_parts(frame)
             metadata = frame.get("metadata", {})
@@ -288,16 +297,27 @@ class Report:
             self.field(TEXT["landmarks"], item.get("landmarks_asset_id"))
             if item.get("crop_asset_id"):
                 caption += f"\n{TEXT['crop']} · {TEXT['version']} {item['id']}"
-                pictures[material["role"]].append(self.picture(item["crop_asset_id"], caption))
+                pictures[item["region_id"]][material["role"]].append(self.picture(item["crop_asset_id"], caption))
         if not regions:
             self.add(TEXT["no_regions"])
-        self.image_rows(pictures)
+        self.grouped_image_rows(pictures)
 
     def finding_values(self, item):
         values = []
-        for question_id, value in item.get("answers", {}).items():
+        answers = item.get("answers", {})
+        features = item.get("features", {})
+        for question_id in dict.fromkeys([*answers, *features]):
+            value = answers.get(question_id)
             question = self.find_question(item["region_id"], question_id)
             values.append(f"{question['label']} · {_answer(value, question)}")
+            if question_id in features:
+                detail = features[question_id]
+                values.append(" · ".join(filter(None, (
+                    label("feature_status", detail.get("status")), label("assessability", detail.get("assessability")),
+                    label("presence", detail.get("presence")), detail.get("description"), detail.get("limitations"),
+                ))))
+        for entry in item.get("special_features", []):
+            values.append(f"{entry['kind']} · {entry['position']} · {entry['description']}")
         return "\n".join(values)
 
     def view_parameters(self, view):
@@ -318,7 +338,7 @@ class Report:
         items = [f for f in self.snapshot["findings"].values() if f["session_id"] == session_id]
         if not items:
             self.add(TEXT["no_findings"])
-        pictures = {role: [] for role in ROLES}
+        pictures = {region_id: {role: [] for role in ROLES} for region_id in self.regions}
         for item in sorted(items, key=_role):
             region = self.lookup_region(item["region_id"])
             heading = f"{label('role', item['role'])} · {region['label']}"
@@ -354,7 +374,7 @@ class Report:
                 side = version.get("side_assignment") or region.get("side", "unknown")
                 treatment = TEXT["crop"] if view.get("original") else TEXT["edited"]
                 caption = f"{heading} · {source} · {label('side', side)} · {treatment}\n{item['id']}"
-                pictures[item["role"]].append(self.picture(view_asset, caption))
+                pictures[item["region_id"]][item["role"]].append(self.picture(view_asset, caption))
             for version_id in supporting:
                 version = self.snapshot["regions"][version_id]
                 asset_id = version.get("display_asset_id") or version.get("crop_asset_id")
@@ -367,8 +387,24 @@ class Report:
                         f"{heading} · {material['name']}{position} · {side}\n"
                         f"{TEXT['supporting_crops']} · {treatment} · {TEXT['version']} {version_id}"
                     )
-                    pictures[item["role"]].append(self.picture(asset_id, caption))
-        self.image_rows(pictures)
+                    pictures[item["region_id"]][item["role"]].append(self.picture(asset_id, caption))
+        self.grouped_image_rows(pictures)
+
+    def model_versions(self):
+        outputs = []
+        for group, field in (("frames", "localization_asset_id"), ("faces", "model_output_asset_id")):
+            for item in self.snapshot[group].values():
+                asset = self.snapshot["assets"].get(item.get(field))
+                if asset and asset.get("mime") == "application/json":
+                    blob = safe_path(self.root, asset["path"]).read_bytes()
+                    if len(blob) != asset["size"] or sha256(blob).hexdigest() != asset["sha256"]:
+                        raise ValueError(f"Die Integritätsprüfung ist fehlgeschlagen ({asset['id']}).")
+                    outputs.extend(json.loads(blob).get("models", {}).values())
+        entries = {}
+        for model in outputs:
+            entries[model["name"], model["sha256"]] = model
+        for model in sorted(entries.values(), key=lambda value: value["name"]):
+            self.field(model["name"], f"{model['revision']} · Laufzeit {model['runtime_version']} · SHA-256 {model['sha256']}")
 
     def comparisons(self, session_id):
         findings = {
@@ -395,13 +431,17 @@ class Report:
             question = self.find_question(item["region_id"], item["question_id"])
             records = [findings.get(item.get(f"{role}_finding_id"), {}) for role in ROLES]
             values = [record.get("answers", {}).get(item["question_id"]) for record in records]
-            hint = "review" if item.get("requires_review") else comparison_hint(*records, question)
+            hint = "review" if item.get("requires_review") else detailed_comparison_hint(*records, question)
             description = label("comparison_result", item.get("result", "pending"))
             if item.get("explanation"):
                 description += f"\n{item['explanation']}"
             match = self.lookup_region(item["region_id"])["label"]
+            descriptions = [
+                f"{_answer(value, question)}\n{label('assessability', feature_state(record, question['id']))}"
+                for record, value in zip(records, values)
+            ]
             rows.append([
-                f"{match}\n{question['label']}", *[_answer(v, question) for v in values],
+                f"{match}\n{question['label']}", *descriptions,
                 label("comparison_hint", hint), description,
             ])
         if rows:
@@ -418,6 +458,8 @@ class Report:
         self.field(TEXT["agreements"], conclusion.get("agreements"))
         self.field(TEXT["differences"], conclusion.get("differences"))
         self.field(TEXT["conclusion"], conclusion.get("text"), empty=True)
+        if session.get("conclusion_review_required"):
+            self.add("Die Schlussfolgerung muss wegen geänderter Befunde erneut geprüft werden.")
         self.field(TEXT["reasoning"], conclusion.get("reasoning"))
         if conclusion.get("scale_id"):
             scale_id = conclusion["scale_id"]
@@ -464,6 +506,7 @@ class Report:
         self.field(TEXT["report"], self.metadata["id"])
         self.field(TEXT["time"], format_time(self.metadata["created_at"]))
         self.field(TEXT["template"], REPORT_TEMPLATE_VERSION)
+        self.field("Aktiver Arbeitsstand", format_number(history_index(self.snapshot["events"])[0]))
         sessions = list(self.snapshot["sessions"].values())
         primary = next((s for s in sessions if s["kind"] == "primary"), {})
         self.chapter(1)
@@ -478,10 +521,7 @@ class Report:
         self.field(TEXT["software"], " · ".join(versions))
         catalog = self.snapshot["catalog"]
         self.field(TEXT["catalog"], f"{catalog.get('title') or catalog.get('label', '')} · {catalog['version']}")
-        for entities in ("faces", "regions"):
-            models = {str(record.get("models")) for record in self.snapshot[entities].values() if record.get("models")}
-            if models:
-                self.field(TEXT["model_versions"], "\n".join(sorted(models)))
+        self.model_versions()
         self.preparation()
         self.chapter(5)
         self.findings(primary.get("id"))

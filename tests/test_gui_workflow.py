@@ -65,8 +65,8 @@ def test_vollstaendiger_manueller_qt_arbeitsablauf(qapp, qtbot, tmp_path):
     qtbot.addWidget(window)
     window.show()
     qtbot.waitExposed(window)
-    assert window.windowTitle() == "Forensischer Gesichtsbildvergleich"
-    assert [window.tabs.tabText(i) for i in range(4)] == ["Vorbereitung", "Befunderhebung", "Bewertung", "Berichterstellung"]
+    assert window.windowTitle() == "Kein Fall geöffnet"
+    assert [window.tabs.tabText(i) for i in range(4)] == ["Vorbereitung", "Befunderhebung", "Bewertung", "Berichtserstellung"]
     assert swiss_locale().decimalPoint() == "."
     buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Cancel | QDialogButtonBox.StandardButton.Close)
     assert buttons.button(QDialogButtonBox.StandardButton.Cancel).text().replace("&", "") == "Abbrechen"
@@ -79,9 +79,9 @@ def test_vollstaendiger_manueller_qt_arbeitsablauf(qapp, qtbot, tmp_path):
     make_still(trace, "#3b4e59")
     make_still(reference, "#738383")
     trace_hash, reference_hash = map(sha256_file, (trace, reference))
-    assert window.new_case_at(tmp_path / "Untersuchung Zürich", "DEMO-001", "Fachperson Beispiel")
-    window.case_fields["assignment"].setText("Synthetischer Demonstrationsfall")
-    window.case_fields["question"].setText("Welche Ausprägungen wurden eingetragen?")
+    assert window.new_case_at(tmp_path / "Untersuchung Zürich", "DEMO-001", "Fachperson Beispiel",
+                              assignment="Synthetischer Demonstrationsfall",
+                              question="Welche Ausprägungen wurden eingetragen?")
     window.add_files("trace", [trace])
     window.add_files("reference", [reference])
     idle(window, qtbot)

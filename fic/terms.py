@@ -11,10 +11,13 @@ LOCALE = "de_CH"
 TIME_ZONE = ZoneInfo("Europe/Zurich")
 CATALOG_VERSION = "1.0.0"
 TITLE = "Forensischer Gesichtsbildvergleich"
-TABS = ("Vorbereitung", "Befunderhebung", "Bewertung", "Berichterstellung")
+TABS = ("Vorbereitung", "Befunderhebung", "Bewertung", "Berichtserstellung")
 RESOURCE_DIR = Path(__file__).parent / "resources"
 
 TERMS = {
+    "feature_status": {"open": "Offen", "recorded": "Erfasst", "reviewed": "Geprüft"},
+    "presence": {"unknown": "Unbestimmt", "present": "Vorhanden", "absent": "Nicht vorhanden",
+                 "not_applicable": "Nicht anwendbar"},
     "role": {"trace": "Spurenmaterial", "reference": "Referenzmaterial"},
     "image_role": {"trace": "Spurenbild", "reference": "Referenzbild"},
     "processing": {
@@ -44,6 +47,10 @@ TERMS = {
         "not_comparable": "Nicht vergleichbar", "pending": "Prüfung ausstehend",
     },
     "comparison_hint": {
+        "open": "Befunderhebung offen",
+        "unilateral": "Einseitig fehlende Angabe",
+        "not_comparable": "Nicht vergleichbar",
+        "text": "Freitext zur fachlichen Prüfung",
         "same": "Gleiche Merkmalsausprägung eingetragen",
         "different": "Unterschiedliche Merkmalsausprägungen eingetragen",
         "insufficient": "Keine ausreichenden Angaben für den Vergleich",

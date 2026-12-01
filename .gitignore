@@ -13,6 +13,7 @@ __pycache__/
 **/vorbereitung/
 **/bilder/
 **/berichte/
+**/exporte/
 **/untersuchung.json
 **/pruefsummen.json
 **/bearbeitungsprotokoll.jsonl

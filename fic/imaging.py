@@ -128,8 +128,8 @@ def decode_image(path: Path | str) -> tuple[bytes, dict]:
             if source.format == "TIFF":
                 width, height = int(source.tag_v2[256]), int(source.tag_v2[257])
             check_size(width, height)
-            if source.format not in {"JPEG", "PNG", "TIFF"}:
-                raise ValueError("Das Bildformat wird nicht unterstützt. Zulässig sind JPEG, PNG und TIFF.")
+            if source.format not in {"JPEG", "PNG", "TIFF", "BMP"}:
+                raise ValueError("Das Bildformat wird nicht unterstützt. Zulässig sind JPEG, PNG, TIFF und BMP.")
             if getattr(source, "n_frames", 1) != 1:
                 raise ValueError("Mehrseitige oder animierte Bilddateien werden nicht unterstützt.")
             bits = _source_bits(source, path)
@@ -236,8 +236,26 @@ def technical_indicators(pixels: np.ndarray) -> dict:
 
 
 def _geometry(width: int, height: int, options: dict, rect) -> tuple[np.ndarray, tuple[int, int]]:
+    if rect is not None and np.shape(rect) == (4, 2):
+        quad = np.asarray(rect, dtype=float)
+        u, v = quad[1] - quad[0], quad[3] - quad[0]
+        w, h = np.linalg.norm(u), np.linalg.norm(v)
+        if (not np.isfinite(quad).all() or min(w, h) < 1
+                or abs(u @ v) > w * h * 1e-5
+                or not np.allclose(quad[2], quad[0] + u + v, atol=1e-5)
+                or (quad < -1e-5).any() or (quad > [width + 1e-5, height + 1e-5]).any()):
+            raise ValueError("Das orientierte Rechteck liegt nicht gültig im Ausgangsbild.")
+        local = np.stack((u / w, v / h))
+        display, size = _transformed_rectangle(w, h, options)
+        linear = display[:, :2] @ local
+        return np.column_stack((linear, display[:, 2] - linear @ quad[0])), size
     x0, y0, x1, y1 = (0, 0, width, height) if rect is None else bounded_rect(rect, width, height)
-    w, h = x1 - x0, y1 - y0
+    matrix, size = _transformed_rectangle(x1 - x0, y1 - y0, options)
+    matrix[:, 2] -= matrix[:, :2] @ [x0, y0]
+    return matrix, size
+
+
+def _transformed_rectangle(w, h, options):
     radians = math.radians(options["rotation"])
     cosine, sine = round(math.cos(radians), 15), round(math.sin(radians), 15)
     rotation = np.array([[cosine, -sine], [sine, cosine]])
@@ -245,7 +263,7 @@ def _geometry(width: int, height: int, options: dict, rect) -> tuple[np.ndarray,
     linear = rotation @ flip
     corners = np.array([[0, 0], [w, 0], [0, h], [w, h]]) @ linear.T
     low, high = corners.min(axis=0), corners.max(axis=0)
-    offset = -low - linear @ np.array([x0, y0])
+    offset = -low
     size = tuple(int(max(1, math.ceil(round(v, 12)))) for v in high - low)
     check_size(*size)
     return np.column_stack((linear, offset)), size
@@ -271,7 +289,8 @@ def render_pixels(pixels: np.ndarray, adjustments: dict, rect=None, *, categoric
     options = _options(adjustments)
     height, width = pixels.shape[:2]
     matrix, size = _geometry(width, height, options, rect)
-    x0, y0, x1, y1 = bounded_rect(rect, width, height) if rect is not None else (0, 0, width, height)
+    oriented = rect is not None and np.shape(rect) == (4, 2)
+    x0, y0, x1, y1 = bounded_rect(rect, width, height) if rect is not None and not oriented else (0, 0, width, height)
     pixels = pixels[y0:y1, x0:x1]
     if not categorical:
         alpha = None
@@ -291,13 +310,20 @@ def render_pixels(pixels: np.ndarray, adjustments: dict, rect=None, *, categoric
             if pixels.ndim == 2:
                 pixels = cv2.cvtColor(pixels, cv2.COLOR_GRAY2BGR)
             pixels = np.dstack((pixels, alpha))
-    if not options["mirror"] and not options["rotation"]:
+    if not oriented and not options["mirror"] and not options["rotation"]:
         return pixels
     # OpenCV treats index 0 as a sampling centre. The public affine uses
     # pixel edges, so add the cropped origin and convert both centres.
     matrix[:, 2] += matrix[:, :2] @ (np.array([x0, y0]) + 0.5) - 0.5
-    flags = cv2.INTER_NEAREST if categorical else cv2.INTER_LINEAR
-    return cv2.warpAffine(pixels, matrix, size, flags=flags)
+    result = cv2.warpAffine(pixels, matrix, size, flags=cv2.INTER_NEAREST)
+    if oriented:
+        # Only source centres inside the selected rectangle belong to a crop.
+        quad = np.asarray(rect)
+        transformed = quad @ matrix[:, :2].T + matrix[:, 2] + matrix[:, :2] @ (-np.ones(2) / 2)
+        mask = np.zeros(result.shape[:2], dtype=np.uint8)
+        cv2.fillConvexPoly(mask, np.rint(transformed * 256).astype(np.int32), 1, shift=8)
+        result[mask == 0] = 0
+    return result
 
 
 def render_png(source: Path | str | bytes, adjustments: dict, rect=None, *, categorical=False) -> bytes:

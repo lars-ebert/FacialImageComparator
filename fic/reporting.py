@@ -23,6 +23,7 @@ import stat
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from .domain import CaseData
+from .alignment import documented_reference
 from .pdf_report import REPORT_TEMPLATE_VERSION, generate_pdf
 from .terms import label
 
@@ -183,7 +184,8 @@ def _regular(root, name):
 
 
 def _source_assets(snapshot):
-    assets = snapshot["assets"]
+    assets = dict(snapshot.get("archived_assets", {}))
+    assets.update(snapshot["assets"])
     for own_id, asset in assets.items():
         path = asset["path"]
         parts = _path_parts(path)
@@ -401,6 +403,11 @@ def _envelope(open_file, sizes):
         raise PackageError("Dateigrössen und Prüfsummenliste stimmen nicht überein.")
     snapshot = raw_document["snapshot"]
     _check_snapshot_shape(snapshot)
+    from .store import history_index
+    try:
+        history_index(snapshot["events"])
+    except (KeyError, TypeError, ValueError) as exc:
+        raise PackageError("Die protokollierten Arbeitsstände sind ungültig.") from exc
     assets = _source_assets(snapshot)
     omitted = {item.asset_id: item.model_dump() for item in document.omitted_assets}
     if len(omitted) != len(document.omitted_assets):
@@ -523,7 +530,8 @@ def report_is_current(report: dict, snapshot: dict) -> bool:
     if revision > snapshot["revision"]:
         return False
     for event in snapshot["events"]:
-        if event.get("revision", 0) <= revision:
+        if (event.get("revision", 0) <= revision or event.get("history_kind") == "audit"
+                or event.get("action") in {"navigation", "synchronization", "tree_visibility", "selection"}):
             continue
         changes = event.get("changes", [])
         if not changes or any(
@@ -589,6 +597,7 @@ def _display(snapshot):
     for item in snapshot["reports"].values():
         status = item["status"] if report_is_current(item, snapshot) else "superseded"
         display["reports"][item["id"]] = {"status": label("report_status", status)}
+    display["normalization"] = documented_reference(snapshot)
     return display
 
 
@@ -601,6 +610,24 @@ def _write_file(staging, relative, content, mime, kind):
 
 def _prepare_export(root, snapshot, staging, include_original_videos, pdf):
     frozen = deepcopy(snapshot)
+    from .store import historical_assets
+    archived = {key: asset for key, asset in historical_assets(frozen).items() if key not in frozen["assets"]}
+    if archived:
+        available = {}
+        unavailable = {}
+        for key, asset in archived.items():
+            try:
+                _regular(root, asset["path"])
+            except FileNotFoundError:
+                unavailable[key] = asset
+            else:
+                available[key] = asset
+        if available:
+            frozen["archived_assets"] = available
+        else:
+            frozen.pop("archived_assets", None)
+        if unavailable:
+            frozen["unavailable_history_assets"] = unavailable
     try:
         CaseData.model_validate(frozen)
     except ValidationError as exc:
@@ -650,6 +677,7 @@ def _prepare_export(root, snapshot, staging, include_original_videos, pdf):
             asset = {"id": asset_id, "path": relative, "sha256": fresh["sha256"],
                      "size": fresh["size"], "mime": "application/pdf"}
             assets[asset_id] = asset
+            frozen["assets"][asset_id] = asset
             frozen["reports"][fresh["id"]] = {
                 "id": fresh["id"], "asset_id": asset_id, "case_revision": fresh["case_revision"],
                 "created_at": fresh["created_at"], "template_version": fresh["template_version"], "status": fresh["status"],

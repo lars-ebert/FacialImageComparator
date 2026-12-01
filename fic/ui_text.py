@@ -12,7 +12,7 @@ T = {
     "verified": "Die Prüfung der enthaltenen Dateien ist abgeschlossen.",
     "close": "Schliessen", "undo": "Rückgängig", "redo": "Wiederholen",
     "settings": "Einstellungen", "help_text": "Importieren Sie das Spurenmaterial links und das Referenzmaterial rechts. Legen Sie die tatsächlich beurteilten Gesichtsregionen fest und übernehmen Sie die Bearbeitungsfassung. Erfassen Sie die Merkmale getrennt. Bewerten Sie die Befunde anschliessend und erstellen Sie einen Bericht.",
-    "case_number": "Fallnummer", "examiner": "Untersuchende Fachperson",
+    "case_number": "Fallnummer", "examiner": "Sachbearbeiter",
     "assignment": "Auftrag", "question": "Fragestellung",
     "case_directory": "Fallordner auswählen",
     "empty_directory": "Leeren Zielordner auswählen",

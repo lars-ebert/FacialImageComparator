@@ -130,6 +130,8 @@ class Region(Entity):
     face_id: str | None = None
     region_id: str
     rect: Rectangle | None = None
+    quad: tuple[tuple[float, float], tuple[float, float], tuple[float, float], tuple[float, float]] | None = None
+    logical_id: str | None = None
     method: str
     previous_id: str | None = None
     crop_asset_id: str | None = None
@@ -139,6 +141,22 @@ class Region(Entity):
     side_assignment: Side | None = None
 
 
+class FeatureObservation(Record):
+    status: Literal["open", "recorded", "reviewed"] = "open"
+    assessability: Assessability = "unchecked"
+    presence: Literal["unknown", "present", "absent", "not_applicable"] = "unknown"
+    description: str = ""
+    limitations: str = ""
+    frame_id: str
+    region_version_id: str
+
+
+class SpecialFeature(Entity):
+    kind: str = Field(min_length=1)
+    position: str = Field(min_length=1)
+    description: str = ""
+
+
 class Finding(Entity):
     session_id: str
     role: Role
@@ -146,6 +164,8 @@ class Finding(Entity):
     region_version_id: str | None = None
     frame_id: str | None = None
     answers: dict[str, Any] = Field(default_factory=dict)
+    features: dict[str, FeatureObservation] = Field(default_factory=dict)
+    special_features: list[SpecialFeature] = Field(default_factory=list)
     visibility: Visibility = "unchecked"
     assessability: Assessability = "unchecked"
     status: FindingStatus = "unreviewed"
@@ -199,6 +219,8 @@ class CaseData(Record):
     revision: int = Field(ge=0)
     catalog: Catalog
     assets: dict[str, Asset] = Field(default_factory=dict)
+    archived_assets: dict[str, Asset] = Field(default_factory=dict)
+    unavailable_history_assets: dict[str, Asset] = Field(default_factory=dict)
     materials: dict[str, Material] = Field(default_factory=dict)
     frames: dict[str, Frame] = Field(default_factory=dict)
     faces: dict[str, Face] = Field(default_factory=dict)
@@ -235,6 +257,11 @@ class CaseData(Record):
             if region.frame_id not in self.frames or region.region_id not in regions:
                 raise ValueError("Die Quelle oder Definition einer Gesichtsregion fehlt.")
             self.check_bounds(region.frame_id, region.rect)
+            if region.quad:
+                frame = self.frames[region.frame_id]
+                if not all(-1e-5 <= x <= frame.width + 1e-5 and -1e-5 <= y <= frame.height + 1e-5
+                           for x, y in region.quad):
+                    raise ValueError("Die Region liegt ausserhalb des Basisbilds.")
             if region.face_id and (region.face_id not in self.faces
                                    or self.faces[region.face_id].frame_id != region.frame_id):
                 raise ValueError("Das ausgewählte Gesicht gehört zu einem anderen Einzelbild.")
@@ -253,6 +280,13 @@ class CaseData(Record):
         for finding in self.findings.values():
             if finding.session_id not in self.sessions or finding.region_id not in regions:
                 raise ValueError("Sitzung oder Merkmalskatalog eines Befunds fehlt.")
+            questions = {question.id for question in regions[finding.region_id].questions}
+            for key, feature in finding.features.items():
+                if (key not in questions or feature.frame_id != finding.frame_id
+                        or feature.region_version_id != finding.region_version_id):
+                    raise ValueError("Der Merkmalsbefund verweist auf eine andere Bildfassung.")
+            if len({row.id for row in finding.special_features}) != len(finding.special_features):
+                raise ValueError("Ein besonderes Merkmal wurde mehrfach unter derselben Kennung erfasst.")
             frame_ids = [finding.frame_id, *finding.supporting_frame_ids]
             for frame_id in filter(None, frame_ids):
                 frame = self.frames.get(frame_id)
@@ -324,3 +358,35 @@ def comparison_hint(trace_finding, reference_finding, question) -> str:
     if left is None or right is None:
         return "insufficient"
     return "same" if left == right else "different"
+
+
+def feature_state(finding, question_id):
+    finding = finding or {}
+    detail = finding.get("features", {}).get(question_id, {})
+    return detail.get("assessability") if detail.get("assessability") not in {None, "unchecked"} else finding.get("assessability", "unchecked")
+
+
+def detailed_comparison_hint(trace, reference, question):
+    findings = (trace or {}, reference or {})
+    key = question["id"]
+    details = [finding.get("features", {}).get(key, {}) for finding in findings]
+    values = [finding.get("answers", {}).get(key) for finding in findings]
+    if any(finding.get("status") == "review_required" for finding in findings):
+        return "review"
+    states = [feature_state(finding, key) for finding in findings]
+    if "not_assessable" in states or any(finding.get("visibility") == "hidden" for finding in findings):
+        return "not_comparable"
+    present = [value not in (None, "", []) or detail.get("presence") not in (None, "unknown")
+               or bool(detail.get("description")) for value, detail in zip(values, details)]
+    if sum(present) == 1:
+        return "unilateral"
+    if not any(present) or any((detail.get("status") or finding.get("status")) in
+                               (None, "open", "unreviewed") for finding, detail in zip(findings, details)):
+        return "open"
+    presence = [detail.get("presence") for detail in details]
+    if all(item in {"present", "absent"} for item in presence) and presence[0] != presence[1]:
+        return "different"
+    structured = [comparable_value(value, question) for value in values]
+    if all(value is not None for value in structured):
+        return "same" if structured[0] == structured[1] else "different"
+    return "text"

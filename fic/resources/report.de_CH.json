@@ -1,5 +1,5 @@
 {
-  "version": "1.0.0",
+  "version": "1.1.0",
   "locale": "de_CH",
   "chapters": [
     "Auftrag und Fragestellung",
@@ -15,7 +15,7 @@
   ],
   "labels": {
     "number": "Fallnummer",
-    "examiner": "Untersuchende Fachperson",
+    "examiner": "Sachbearbeiter",
     "assignment": "Auftrag",
     "question": "Fragestellung",
     "catalog": "Merkmalskatalog",

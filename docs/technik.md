@@ -6,6 +6,8 @@ Die Qt-Oberfläche verwaltet die Auswahl und Entwürfe. Fachliches Datenmodell, 
 
 Der lokale Fallordner enthält `untersuchung.sqlite3` und unveränderliche Original- und Ableitungsdateien. Die Datenbank führt eine Schemafassung, eine aktuelle Fallfassung und Änderungseinträge für Rückgängig und Wiederholen. Die Sperre gilt pro Fallordner. SQLite verwendet WAL und atomare Transaktionen. Die Sicherung über die SQLite-Backup-API enthält einen konsistenten Stand. Für vollständige Übergaben das Untersuchungspaket verwenden. Die Fallordner nach Möglichkeit ausserhalb eines Git-Arbeitsverzeichnisses und auf einem lokalen Dateisystem ablegen.
 
+Beim ersten Öffnen migriert SQLite-Version 1 auf Version 2. Die bestehenden Kennungen, Dateien, Ereignisse und Katalogfassungen werden übernommen. Das nur ergänzbare Journal und die aktive Zustandsreferenz werden getrennt gespeichert. Historische Zustände entstehen aus den alten und neuen Werten der Ereignisse. Die graue Kennzeichnung folgt den Vorgängerkanten der aktiven Kette. Verlassene Bilddateien bleiben erhalten und werden bei neuen Paketen als historische Dateiobjekte aufgenommen. Falls einem älteren wiederimportierten Paket historische Dateien fehlen, weist ein neuer Export sie einzeln aus. Die digitalen Sicherungskopien von Ordner- und ZIP-Exporten liegen lokal unter `exporte/`. Das Exportereignis enthält ihren relativen Pfad, SHA-256 und den ausgewerteten Stand.
+
 Alle Anwendungszeitpunkte werden als ISO 8601 mit UTC-Versatz gespeichert, beispielsweise `2025-12-03T10:55:21.000+00:00`. Die Anzeige verwendet Europe/Zurich mit Sommerzeit. Bekannte Zeitangaben aus Quellen behalten ihre Herkunft und gegebenenfalls ihre Zeitzone. Videozeitpositionen beziehen sich auf die Präsentationszeitachse der Videospur. Dezimalzeichen und Gruppierung folgen ausdrücklich `QLocale("de_CH")`. JSON speichert Zahlen als Zahlen, die deutschen Anzeigebezeichnungen liegen zusätzlich zur stabilen Kennung vor.
 
 Die deutschen Qt-Ressourcen werden zusammen mit der Schweizer Ergänzung `qt_de_CH.qm` über den nativen Qt-Übersetzer geladen. Den bearbeitbaren Katalog `fic/resources/qt_de_CH.ts` nach einer Änderung mit `pyside6-lrelease fic/resources/qt_de_CH.ts -qm fic/resources/qt_de_CH.qm` neu kompilieren.
@@ -28,17 +30,20 @@ Der Import prüft das Austauschschema, Pfade, Kollisionen, Herkunftsbezüge, Has
 
 Für einen echten Modelltest kann das öffentlich bereitgestellte NASA-Foto `astronaut.png` aus den scikit-image-Testdaten lokal bereitgestellt werden. Die geprüfte Datei hatte SHA-256 `88431cd9653ccd539741b555fb0a46b61558b301d4110412b5bc28b5e3ea6cb5`. Die Bilddatei und die etwa 98 MB Modelldateien bleiben ausserhalb der Versionsverwaltung. [scikit-image-Testdaten](https://github.com/scikit-image/scikit-image/blob/v0.24.0/skimage/data/astronaut.png)
 
+Der vollständige Qt-Abnahmetest verwendet zusätzlich die mittlere JPEG-Fassung von `jsc2025e063520_alt`. Die geprüfte Datei hat SHA-256 `f932131363bf85cc8720afd7940642ca15e6d6971af5b6dad93661473ee7504f`. [NASA-Testbild](https://images-assets.nasa.gov/image/jsc2025e063520_alt/jsc2025e063520_alt~medium.jpg)
+
 Unter PowerShell:
 
 ```powershell
 $env:FIC_TEST_FACE_IMAGE = '.laufzeit/astronaut.png'
+$env:FIC_TEST_REF_IMAGE = '.laufzeit/nasa-portrait.jpg'
 .\.venv\Scripts\python.exe -m pytest -q -s
 ```
 
 Unter Linux:
 
 ```sh
-FIC_TEST_FACE_IMAGE=.laufzeit/astronaut.png QT_QPA_PLATFORM=offscreen .venv/bin/python -m pytest -q -s
+FIC_TEST_FACE_IMAGE=.laufzeit/astronaut.png FIC_TEST_REF_IMAGE=.laufzeit/nasa-portrait.jpg QT_QPA_PLATFORM=offscreen .venv/bin/python -m pytest -q -s
 ```
 
 YuNet wurde anhand von Bildern mit einem, zwei und keinem Gesicht geprüft. Die Integration prüft 478 Orientierungspunkte, die Ausdehnung der Maskenausgaben, Klassenwerte und die Rücktransformation ins Basisbild. Die Video-Regression prüft Präsentationszeitstempel bei variabler Bildrate. Hardware und Ausführungsergebnisse stehen in [Fortschritt](../FORTSCHRITT.md).

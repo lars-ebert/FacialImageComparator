@@ -98,7 +98,7 @@ def _load_model(model_id: str, path: Path):
         if model_input.type != "tensor(float)" or model_input.shape[1:] != [3, SEGMENT_SIZE, SEGMENT_SIZE]:
             raise ModelFileError("Der Eingabevertrag des Segmentierungsmodells stimmt nicht.")
         version = ort.__version__
-    return engine, {**entry, "runtime_version": version}
+    return engine, {**entry, "runtime_version": version, "adapter_version": manifest()["adapter_version"]}
 
 
 def _error(model_id: str, error: Exception) -> str:
@@ -108,6 +108,19 @@ def _error(model_id: str, error: Exception) -> str:
     if isinstance(error, ImportError):
         return f"«{name}»: Laufzeitbibliothek konnte nicht geladen werden."
     return f"«{name}»: Verarbeitung fehlgeschlagen."
+
+
+def _record_failure(result, model_id, error):
+    if isinstance(error, FileNotFoundError):
+        code = "missing_model"
+    elif isinstance(error, ModelFileError):
+        code = "invalid_model"
+    elif isinstance(error, ImportError):
+        code = "missing_runtime"
+    else:
+        code = "inference_failed"
+    result["error_codes"][model_id] = code
+    result["errors"].append(_error(model_id, error))
 
 
 def _locator_input(pixels: np.ndarray) -> tuple[np.ndarray, dict]:
@@ -136,7 +149,7 @@ def _map_points(points, inverse) -> np.ndarray:
 
 
 def locate(path: Path | str, model_dir: Path | str) -> dict:
-    result = {"faces": [], "models": {}, "errors": [], "transforms": {}}
+    result = {"faces": [], "models": {}, "errors": [], "error_codes": {}, "transforms": {}}
     try:
         engine, entry = _model(*_model_key("yunet", model_dir))
         result["models"]["yunet"] = entry
@@ -158,7 +171,7 @@ def locate(path: Path | str, model_dir: Path | str) -> dict:
                 "model_output": row.tolist(), "side_assignment": "unknown",
             })
     except Exception as error:
-        result["errors"].append(_error("yunet", error))
+        _record_failure(result, "yunet", error)
     return result
 
 
@@ -252,7 +265,7 @@ def _proposals(width: int, height: int, selected, landmarks: list, mask: np.ndar
 def analyse(path: Path | str, rect, model_dir: Path | str) -> dict:
     result = {
         "landmarks": [], "landmarks_model_output": [], "mask": None, "mask_model_output": None,
-        "regions": [], "models": {}, "errors": [], "transforms": {}, "side_assignment": "unknown",
+        "regions": [], "models": {}, "errors": [], "error_codes": {}, "transforms": {}, "side_assignment": "unknown",
     }
     pixels = read_pixels(path)
     h, w = pixels.shape[:2]
@@ -270,7 +283,7 @@ def analyse(path: Path | str, rect, model_dir: Path | str) -> dict:
         if not landmarks:
             result["errors"].append("«MediaPipe Face Landmarker»: Im ausgewählten Gesicht wurden keine Orientierungspunkte gefunden.")
     except Exception as error:
-        result["errors"].append(_error("mediapipe", error))
+        _record_failure(result, "mediapipe", error)
     mask = None
     try:
         model, entry = _model(*_model_key("bisenet", model_dir))
@@ -286,6 +299,6 @@ def analyse(path: Path | str, rect, model_dir: Path | str) -> dict:
             "input_to_base": [sx, 0, x0, 0, sy, y0], "input_quantization": "uint8",
         }
     except Exception as error:
-        result["errors"].append(_error("bisenet", error))
+        _record_failure(result, "bisenet", error)
     result["regions"] = _proposals(w, h, selected, result["landmarks"], mask)
     return result

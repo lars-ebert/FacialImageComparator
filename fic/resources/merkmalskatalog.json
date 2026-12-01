@@ -1,14 +1,16 @@
 {
-  "version": "1.0.0",
-  "label": "Demonstrationskatalog",
-  "description": "Dieser Demonstrationskatalog enthält Beispiele für Merkmalsbeschreibungen. Er ist weder eine offizielle ENFSI-Merkmalsliste noch eine freigegebene institutseigene Arbeitsanweisung. Anatomische Seiten beziehen sich auf die abgebildete Person.",
+  "version": "1.1.0",
+  "label": "Deutsche Arbeitsfassung zur morphologischen Befunderhebung",
+  "description": "Projektkatalog mit Aufnahmebedingungen und fachlichen Fragen. Die Quellen dienen der Merkmalsgliederung und der Methodendokumentation.",
   "sources": {
     "for": "https://www.for-zh.ch/fachbereiche/visuelle-personenidentifizierung-vip/",
     "agib": "https://bildidentifikation.de/agib-bildidentifikation-2/",
     "lid": "https://www.egms.de/static/de/meetings/dgpraec2016/16dgpraec101.shtml",
     "lip": "https://tales.nmc.unibas.ch/de/histology-12/haut-und-anhangsorgane-anatomische-mikroskopie-49/lip-1858",
     "hno": "https://hno.uk-essen.de/wp-content/uploads/2022/11/Skript-vorklinischer-U-Kurs.pdf",
-    "usz": "https://www.usz.ch/fachbereich/zentrum-interdisziplinaere-craniofaziale-chirurgie/angebot/chirurgischer-behandlungsplan-bei-lippen-kiefer-gaumenspalten/"
+    "usz": "https://www.usz.ch/fachbereich/zentrum-interdisziplinaere-craniofaziale-chirurgie/angebot/chirurgischer-behandlungsplan-bei-lippen-kiefer-gaumenspalten/",
+    "fiswg_v2_2018": "https://fiswg.org/FISWG_Morph_Analysis_Feature_List_v2.0_20180911.pdf",
+    "enfsi_v1_2018": "https://enfsi.eu/wp-content/uploads/2017/06/ENFSI-BPM-DI-01.pdf"
   },
   "scale": [],
   "regions": [
@@ -75,6 +77,38 @@
             "for",
             "agib"
           ]
+        },
+        {
+          "id": "arrangement",
+          "label": "Anordnung der Gesichtsteile",
+          "definition": "Beschreibe die Lage von Augen, Nase und Mund zueinander.",
+          "help": "Dokumentiere Einschränkungen durch Perspektive, Beleuchtung und Sichtbarkeit.",
+          "type": "text",
+          "options": [],
+          "views": [
+            "front",
+            "profile"
+          ],
+          "required": false,
+          "sources": [
+            "fiswg_v2_2018"
+          ]
+        },
+        {
+          "id": "asymmetries",
+          "label": "Sichtbare Asymmetrien",
+          "definition": "Beschreibe die Seite und den betroffenen Abschnitt.",
+          "help": "Dokumentiere Einschränkungen durch Perspektive, Beleuchtung und Sichtbarkeit.",
+          "type": "text",
+          "options": [],
+          "views": [
+            "front",
+            "profile"
+          ],
+          "required": false,
+          "sources": [
+            "fiswg_v2_2018"
+          ]
         }
       ]
     },
@@ -123,6 +157,38 @@
             "for",
             "agib"
           ]
+        },
+        {
+          "id": "dimensions",
+          "label": "Relative Stirnhöhe und -breite",
+          "definition": "Beschreibe die Ausdehnung im Verhältnis zum Gesicht.",
+          "help": "Dokumentiere Einschränkungen durch Perspektive, Beleuchtung und Sichtbarkeit.",
+          "type": "text",
+          "options": [],
+          "views": [
+            "front",
+            "profile"
+          ],
+          "required": false,
+          "sources": [
+            "fiswg_v2_2018"
+          ]
+        },
+        {
+          "id": "hair_gaps",
+          "label": "Haarlücken",
+          "definition": "Beschreibe sichtbare Unterbrechungen des Haaransatzes.",
+          "help": "Dokumentiere Einschränkungen durch Perspektive, Beleuchtung und Sichtbarkeit.",
+          "type": "text",
+          "options": [],
+          "views": [
+            "front",
+            "profile"
+          ],
+          "required": false,
+          "sources": [
+            "fiswg_v2_2018"
+          ]
         }
       ]
     },
@@ -166,6 +232,54 @@
           "sources": [
             "for"
           ]
+        },
+        {
+          "id": "dimensions",
+          "label": "Relative Brauenlänge und -breite",
+          "definition": "Beschreibe die Ausdehnung in Bezug auf die Augenregion.",
+          "help": "Dokumentiere Einschränkungen durch Perspektive, Beleuchtung und Sichtbarkeit.",
+          "type": "text",
+          "options": [],
+          "views": [
+            "front",
+            "profile"
+          ],
+          "required": false,
+          "sources": [
+            "fiswg_v2_2018"
+          ]
+        },
+        {
+          "id": "location",
+          "label": "Lage zur Augenregion",
+          "definition": "Beschreibe Abstand und Verlauf relativ zur Lidspalte.",
+          "help": "Dokumentiere Einschränkungen durch Perspektive, Beleuchtung und Sichtbarkeit.",
+          "type": "text",
+          "options": [],
+          "views": [
+            "front",
+            "profile"
+          ],
+          "required": false,
+          "sources": [
+            "fiswg_v2_2018"
+          ]
+        },
+        {
+          "id": "gaps",
+          "label": "Lücken",
+          "definition": "Beschreibe die Lage sichtbarer Lücken.",
+          "help": "Dokumentiere Einschränkungen durch Perspektive, Beleuchtung und Sichtbarkeit.",
+          "type": "text",
+          "options": [],
+          "views": [
+            "front",
+            "profile"
+          ],
+          "required": false,
+          "sources": [
+            "fiswg_v2_2018"
+          ]
         }
       ]
     },
@@ -208,6 +322,54 @@
           "required": false,
           "sources": [
             "for"
+          ]
+        },
+        {
+          "id": "dimensions",
+          "label": "Relative Brauenlänge und -breite",
+          "definition": "Beschreibe die Ausdehnung in Bezug auf die Augenregion.",
+          "help": "Dokumentiere Einschränkungen durch Perspektive, Beleuchtung und Sichtbarkeit.",
+          "type": "text",
+          "options": [],
+          "views": [
+            "front",
+            "profile"
+          ],
+          "required": false,
+          "sources": [
+            "fiswg_v2_2018"
+          ]
+        },
+        {
+          "id": "location",
+          "label": "Lage zur Augenregion",
+          "definition": "Beschreibe Abstand und Verlauf relativ zur Lidspalte.",
+          "help": "Dokumentiere Einschränkungen durch Perspektive, Beleuchtung und Sichtbarkeit.",
+          "type": "text",
+          "options": [],
+          "views": [
+            "front",
+            "profile"
+          ],
+          "required": false,
+          "sources": [
+            "fiswg_v2_2018"
+          ]
+        },
+        {
+          "id": "gaps",
+          "label": "Lücken",
+          "definition": "Beschreibe die Lage sichtbarer Lücken.",
+          "help": "Dokumentiere Einschränkungen durch Perspektive, Beleuchtung und Sichtbarkeit.",
+          "type": "text",
+          "options": [],
+          "views": [
+            "front",
+            "profile"
+          ],
+          "required": false,
+          "sources": [
+            "fiswg_v2_2018"
           ]
         }
       ]
@@ -400,6 +562,38 @@
           ],
           "unit": "px",
           "reference": "Vollaufgelöstes Basisbild, Abstand zwischen den beiden Augenwinkeln"
+        },
+        {
+          "id": "fissure_shape",
+          "label": "Lidspaltenform",
+          "definition": "Beschreibe Verlauf und Ausdehnung der sichtbaren Lidspalte.",
+          "help": "Dokumentiere Einschränkungen durch Perspektive, Beleuchtung und Sichtbarkeit.",
+          "type": "text",
+          "options": [],
+          "views": [
+            "front",
+            "profile"
+          ],
+          "required": false,
+          "sources": [
+            "fiswg_v2_2018"
+          ]
+        },
+        {
+          "id": "asymmetry",
+          "label": "Asymmetrien der Augenregion",
+          "definition": "Beschreibe Lage und Art der sichtbaren Abweichung.",
+          "help": "Dokumentiere Einschränkungen durch Perspektive, Beleuchtung und Sichtbarkeit.",
+          "type": "text",
+          "options": [],
+          "views": [
+            "front",
+            "profile"
+          ],
+          "required": false,
+          "sources": [
+            "fiswg_v2_2018"
+          ]
         }
       ]
     },
@@ -591,6 +785,38 @@
           ],
           "unit": "px",
           "reference": "Vollaufgelöstes Basisbild, Abstand zwischen den beiden Augenwinkeln"
+        },
+        {
+          "id": "fissure_shape",
+          "label": "Lidspaltenform",
+          "definition": "Beschreibe Verlauf und Ausdehnung der sichtbaren Lidspalte.",
+          "help": "Dokumentiere Einschränkungen durch Perspektive, Beleuchtung und Sichtbarkeit.",
+          "type": "text",
+          "options": [],
+          "views": [
+            "front",
+            "profile"
+          ],
+          "required": false,
+          "sources": [
+            "fiswg_v2_2018"
+          ]
+        },
+        {
+          "id": "asymmetry",
+          "label": "Asymmetrien der Augenregion",
+          "definition": "Beschreibe Lage und Art der sichtbaren Abweichung.",
+          "help": "Dokumentiere Einschränkungen durch Perspektive, Beleuchtung und Sichtbarkeit.",
+          "type": "text",
+          "options": [],
+          "views": [
+            "front",
+            "profile"
+          ],
+          "required": false,
+          "sources": [
+            "fiswg_v2_2018"
+          ]
         }
       ]
     },
@@ -940,6 +1166,22 @@
             "usz",
             "hno"
           ]
+        },
+        {
+          "id": "symmetry",
+          "label": "Symmetrie der Mundregion",
+          "definition": "Beschreibe die beidseitige Form unter Berücksichtigung der Mimik.",
+          "help": "Dokumentiere Einschränkungen durch Perspektive, Beleuchtung und Sichtbarkeit.",
+          "type": "text",
+          "options": [],
+          "views": [
+            "front",
+            "profile"
+          ],
+          "required": false,
+          "sources": [
+            "fiswg_v2_2018"
+          ]
         }
       ]
     },
@@ -968,6 +1210,54 @@
           "sources": [
             "for"
           ]
+        },
+        {
+          "id": "zygomatic",
+          "label": "Jochbeinprominenz",
+          "definition": "Beschreibe die sichtbare Wölbung am Jochbein.",
+          "help": "Dokumentiere Einschränkungen durch Perspektive, Beleuchtung und Sichtbarkeit.",
+          "type": "text",
+          "options": [],
+          "views": [
+            "front",
+            "profile"
+          ],
+          "required": false,
+          "sources": [
+            "fiswg_v2_2018"
+          ]
+        },
+        {
+          "id": "dimples",
+          "label": "Grübchen",
+          "definition": "Beschreibe Position, Form und Ausdrucksabhängigkeit.",
+          "help": "Dokumentiere Einschränkungen durch Perspektive, Beleuchtung und Sichtbarkeit.",
+          "type": "text",
+          "options": [],
+          "views": [
+            "front",
+            "profile"
+          ],
+          "required": false,
+          "sources": [
+            "fiswg_v2_2018"
+          ]
+        },
+        {
+          "id": "folds",
+          "label": "Falten",
+          "definition": "Beschreibe sichtbare Falten und ihren Verlauf.",
+          "help": "Dokumentiere Einschränkungen durch Perspektive, Beleuchtung und Sichtbarkeit.",
+          "type": "text",
+          "options": [],
+          "views": [
+            "front",
+            "profile"
+          ],
+          "required": false,
+          "sources": [
+            "fiswg_v2_2018"
+          ]
         }
       ]
     },
@@ -995,6 +1285,54 @@
           "required": false,
           "sources": [
             "for"
+          ]
+        },
+        {
+          "id": "zygomatic",
+          "label": "Jochbeinprominenz",
+          "definition": "Beschreibe die sichtbare Wölbung am Jochbein.",
+          "help": "Dokumentiere Einschränkungen durch Perspektive, Beleuchtung und Sichtbarkeit.",
+          "type": "text",
+          "options": [],
+          "views": [
+            "front",
+            "profile"
+          ],
+          "required": false,
+          "sources": [
+            "fiswg_v2_2018"
+          ]
+        },
+        {
+          "id": "dimples",
+          "label": "Grübchen",
+          "definition": "Beschreibe Position, Form und Ausdrucksabhängigkeit.",
+          "help": "Dokumentiere Einschränkungen durch Perspektive, Beleuchtung und Sichtbarkeit.",
+          "type": "text",
+          "options": [],
+          "views": [
+            "front",
+            "profile"
+          ],
+          "required": false,
+          "sources": [
+            "fiswg_v2_2018"
+          ]
+        },
+        {
+          "id": "folds",
+          "label": "Falten",
+          "definition": "Beschreibe sichtbare Falten und ihren Verlauf.",
+          "help": "Dokumentiere Einschränkungen durch Perspektive, Beleuchtung und Sichtbarkeit.",
+          "type": "text",
+          "options": [],
+          "views": [
+            "front",
+            "profile"
+          ],
+          "required": false,
+          "sources": [
+            "fiswg_v2_2018"
           ]
         }
       ]
@@ -1040,6 +1378,54 @@
           "required": false,
           "sources": [
             "for"
+          ]
+        },
+        {
+          "id": "width",
+          "label": "Relative Kinnbreite",
+          "definition": "Beschreibe die Ausdehnung im Verhältnis zum unteren Gesicht.",
+          "help": "Dokumentiere Einschränkungen durch Perspektive, Beleuchtung und Sichtbarkeit.",
+          "type": "text",
+          "options": [],
+          "views": [
+            "front",
+            "profile"
+          ],
+          "required": false,
+          "sources": [
+            "fiswg_v2_2018"
+          ]
+        },
+        {
+          "id": "projection",
+          "label": "Vorwölbung des Kinns",
+          "definition": "Beschreibe die Kontur in geeigneter Profil- oder Schrägansicht.",
+          "help": "Dokumentiere Einschränkungen durch Perspektive, Beleuchtung und Sichtbarkeit.",
+          "type": "text",
+          "options": [],
+          "views": [
+            "front",
+            "profile"
+          ],
+          "required": false,
+          "sources": [
+            "fiswg_v2_2018"
+          ]
+        },
+        {
+          "id": "jaw_transition",
+          "label": "Übergang zur Unterkieferlinie",
+          "definition": "Beschreibe die Übergänge auf beiden Seiten.",
+          "help": "Dokumentiere Einschränkungen durch Perspektive, Beleuchtung und Sichtbarkeit.",
+          "type": "text",
+          "options": [],
+          "views": [
+            "front",
+            "profile"
+          ],
+          "required": false,
+          "sources": [
+            "fiswg_v2_2018"
           ]
         }
       ]
@@ -1160,6 +1546,38 @@
           "synonyms": [
             "Concha"
           ]
+        },
+        {
+          "id": "outline",
+          "label": "Kontur der Ohrmuschel",
+          "definition": "Beschreibe sichtbare Aussenform und Proportionen.",
+          "help": "Dokumentiere Einschränkungen durch Perspektive, Beleuchtung und Sichtbarkeit.",
+          "type": "text",
+          "options": [],
+          "views": [
+            "front",
+            "profile"
+          ],
+          "required": false,
+          "sources": [
+            "fiswg_v2_2018"
+          ]
+        },
+        {
+          "id": "position",
+          "label": "Lage der Ohrmuschel",
+          "definition": "Beschreibe die Lage anhand geeigneter benachbarter Bezugspunkte.",
+          "help": "Dokumentiere Einschränkungen durch Perspektive, Beleuchtung und Sichtbarkeit.",
+          "type": "text",
+          "options": [],
+          "views": [
+            "front",
+            "profile"
+          ],
+          "required": false,
+          "sources": [
+            "fiswg_v2_2018"
+          ]
         }
       ]
     },
@@ -1279,6 +1697,38 @@
           "synonyms": [
             "Concha"
           ]
+        },
+        {
+          "id": "outline",
+          "label": "Kontur der Ohrmuschel",
+          "definition": "Beschreibe sichtbare Aussenform und Proportionen.",
+          "help": "Dokumentiere Einschränkungen durch Perspektive, Beleuchtung und Sichtbarkeit.",
+          "type": "text",
+          "options": [],
+          "views": [
+            "front",
+            "profile"
+          ],
+          "required": false,
+          "sources": [
+            "fiswg_v2_2018"
+          ]
+        },
+        {
+          "id": "position",
+          "label": "Lage der Ohrmuschel",
+          "definition": "Beschreibe die Lage anhand geeigneter benachbarter Bezugspunkte.",
+          "help": "Dokumentiere Einschränkungen durch Perspektive, Beleuchtung und Sichtbarkeit.",
+          "type": "text",
+          "options": [],
+          "views": [
+            "front",
+            "profile"
+          ],
+          "required": false,
+          "sources": [
+            "fiswg_v2_2018"
+          ]
         }
       ]
     },
@@ -1329,6 +1779,10 @@
             {
               "id": "absent",
               "label": "Nicht vorhanden"
+            },
+            {
+              "id": "piercing",
+              "label": "Piercing oder sichtbare Durchstichstelle"
             }
           ],
           "views": [

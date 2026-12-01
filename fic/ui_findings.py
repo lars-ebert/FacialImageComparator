@@ -4,10 +4,11 @@ from PySide6.QtCore import QSignalBlocker, Qt, QTimer
 from PySide6.QtGui import QImage
 from PySide6.QtWidgets import (
     QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFormLayout, QHBoxLayout, QLabel,
-    QLineEdit, QListWidget, QListWidgetItem, QPlainTextEdit, QScrollArea, QSplitter,
+    QInputDialog, QLineEdit, QListWidget, QListWidgetItem, QMenu, QPlainTextEdit, QPushButton, QScrollArea, QSplitter,
     QVBoxLayout, QWidget,
 )
 
+from .imaging import view_affine
 from .store import new_id
 from .terms import TERMS, format_number, label, parse_number
 from .ui_material import ROLES, active_region
@@ -59,24 +60,26 @@ class FindingPane(QWidget):
         self._support_frames = []
         self._support_regions = []
         self._answer_fields = []
+        self._feature_fields = {}
+        self._special = []
+        self._copy_from = None
         self._general = {}
         top = QVBoxLayout(self)
         title = field_label(label("image_role", role))
         title.setProperty("heading", True)
         top.addWidget(title)
         self.picture = ImageView()
+        self.picture.setMinimumHeight(225)
         self.picture.setObjectName(role + "_finding_image")
-        top.addWidget(self.picture, 1)
+        top.addWidget(self.picture, 2)
         self.source = field_label(T["no_region"])
         top.addWidget(self.source)
         self.history = QComboBox()
         self.history.setAccessibleName(T["saved_observations"])
         self.history.currentIndexChanged.connect(self.switch_history)
         top.addWidget(self.history)
-        bar(top, button("fit", self.picture.fit), button("actual", self.picture.actual),
-            button("original", lambda: self.switch_view(True)), button("edited", lambda: self.switch_view(False)))
-        bar(top, button("show_source", lambda: self.window.show_context(self.role, self.context)),
-            button("supporting", self.select_supporting))
+        self.picture.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        self.picture.customContextMenuRequested.connect(self.picture_menu)
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
         scroll.setMinimumHeight(190)
@@ -113,6 +116,7 @@ class FindingPane(QWidget):
         self._serial += 1
         self._general = {}
         self._answer_fields = []
+        self._feature_fields = {}
         history_combo = self.history
         with QSignalBlocker(history_combo):
             history_combo.clear()
@@ -132,9 +136,12 @@ class FindingPane(QWidget):
         definition = self.window.region(region_id)
         data = self.window.case.data if self.window.case else None
         opened = data["findings"].get(historical_id) if data and historical_id else None
-        frame = data["frames"].get(opened["frame_id"] if opened else self.window.panes[self.role].frame_id) if data else None
+        preference = data["settings"].get("primary_evidence", {}).get(f"{self.role}:{region_id}") if data else None
+        preferred = data["regions"].get(preference) if data else None
+        frame = data["frames"].get(opened["frame_id"] if opened else
+                                  preferred["frame_id"] if preferred else self.window.panes[self.role].frame_id) if data else None
         region = (data["regions"].get(opened["region_version_id"]) if opened
-                  else active_region(data, frame["id"], region_id, self.window.panes[self.role].face_id)) if frame else None
+                  else preferred or active_region(data, frame["id"], region_id, self.window.panes[self.role].face_id)) if frame else None
         if not definition or not frame or not region:
             self.context = self.record = None
             self.source.setText(T["no_region"])
@@ -149,7 +156,9 @@ class FindingPane(QWidget):
         record = opened or matched
         self.record = record
         self.context = {"frame": frame, "region": region, "original": requested_original}
-        model = record or {}
+        model = self._copy_from or record or {}
+        self._copy_from = None
+        self._special = [dict(row) for row in model.get("special_features", [])]
         self._support_regions = list(model.get("supporting_region_ids", []))
         inferred_frames = {data["regions"][key]["frame_id"] for key in self._support_regions}
         self._support_frames = list(model.get("supporting_standalone_frame_ids",
@@ -160,8 +169,12 @@ class FindingPane(QWidget):
         path = self.window.path(region.get("crop_asset_id") if requested_original else region.get("display_asset_id") or region.get("crop_asset_id"))
         if path:
             request = self._serial
+            view = region.get("crop_transform" if requested_original else "display_transform")
+            affine = view or view_affine(frame["width"], frame["height"], {} if requested_original else
+                                         region.get("adjustments", {}), region.get("quad") or region.get("rect"))
             self.window.run_job(image_from_path, (path,), key=("observed", self.role),
-                                done=lambda image: self.picture.set_picture(image) if request == self._serial else None)
+                                done=lambda image: self.picture.set_picture(image, affine, (frame["width"], frame["height"]))
+                                if request == self._serial else None)
         else:
             self.picture.show_message(T["source_hidden_reason"])
         form.addRow(field_label(definition["definition"]))
@@ -178,7 +191,14 @@ class FindingPane(QWidget):
                         state if state == "review_required" else model.get("requested_status", state))
         for question in definition["questions"]:
             self.add_question(form, question, model.get("answers", {}).get(question["id"]),
-                              model.get("numeric_drafts", {}).get(question["id"]))
+                              model.get("numeric_drafts", {}).get(question["id"]), model.get("features", {}).get(question["id"], {}))
+        if region_id == "special":
+            self.special_summary = field_label("")
+            self.update_special_summary()
+            form.addRow(self.special_summary)
+            positions = QPushButton("Besondere Merkmale erfassen…")
+            positions.clicked.connect(self.edit_special)
+            form.addRow(positions)
         self.plain_field(form, "observations", model.get("observations", ""))
         self.plain_field(form, "limitations", model.get("limitations", ""))
         confirmed = QCheckBox(T["confirmation"])
@@ -194,7 +214,7 @@ class FindingPane(QWidget):
             body.setEnabled(False)
         self._loading = False
 
-    def add_question(self, form, question, value, draft):
+    def add_question(self, form, question, value, draft, detail):
         title = field_label(question["label"])
         help_texts = [question["definition"], question["help"]]
         if question["views"]:
@@ -242,6 +262,125 @@ class FindingPane(QWidget):
         editor.setAccessibleName(question["label"])
         form.addRow(editor)
         self._answer_fields.append((question, editor))
+        fields = QFormLayout()
+        status = combo("feature_status", detail.get("status", "open"))
+        assess = combo("assessability", detail.get("assessability", "unchecked"))
+        presence = combo("presence", detail.get("presence", "unknown"))
+        for caption, field in (("Bearbeitung", status), (T["assessability"], assess), ("Vorhandensein", presence)):
+            field.currentIndexChanged.connect(self.switched)
+            fields.addRow(caption, field)
+        free = None if kind == "text" else make_text(detail.get("description", ""), 40)
+        if free:
+            free.textChanged.connect(self.switched)
+            fields.addRow("Beschreibung", free)
+        restriction = QLineEdit(detail.get("limitations", ""))
+        restriction.textChanged.connect(self.switched)
+        fields.addRow(T["limitations"], restriction)
+        form.addRow(fields)
+        self._feature_fields[question["id"]] = status, assess, presence, free, restriction
+
+    def picture_menu(self, point):
+        menu = QMenu(self)
+        for key, function in (("fit", self.picture.fit), ("actual", self.picture.actual),
+                              ("original", lambda: self.switch_view(True)), ("edited", lambda: self.switch_view(False)),
+                              ("show_source", lambda: self.window.show_context(self.role, self.context)),
+                              ("supporting", self.select_supporting)):
+            menu.addAction(T[key], function)
+        menu.addAction("Primären Beleg wählen…", self.choose_primary)
+        menu.addAction("Frühere Angaben zur erneuten Prüfung übernehmen", self.copy_previous)
+        menu.exec(self.picture.viewport().mapToGlobal(point))
+
+    def choose_primary(self):
+        if not self.window.case or not self.flush():
+            return
+        from copy import deepcopy
+        data = self.window.case.data
+        region_id = self.page.region_id()
+        rows = [row for row in data["regions"].values() if row["region_id"] == region_id and row.get("crop_asset_id")
+                and data["materials"][data["frames"][row["frame_id"]]["material_id"]]["role"] == self.role]
+        names = ["Aktuelle Quelle der Vorbereitung", *(self.support_region_text(row) for row in rows)]
+        value, ok = QInputDialog.getItem(self, "Primärer Beleg", "Einzelbild und Regionsversion", names, 0, False)
+        if ok:
+            settings = deepcopy(data["settings"])
+            old = (self.context or {}).get("region", {}).get("id")
+            new = rows[names.index(value) - 1]["id"] if value != names[0] else None
+            settings.setdefault("primary_evidence", {})[f"{self.role}:{region_id}"] = new
+            self.window.case.batch([], action="change_primary_evidence", fields={"settings": settings},
+                                   invalidate={"role": self.role, "region_version_id": old} if old and old != new else None)
+            self.fill(region_id)
+
+    def copy_previous(self):
+        if not self.context or not self.flush():
+            return
+        region_id = self.page.region_id()
+        rows = [row for row in self.window.finding_history(self.role, region_id)
+                if row["region_version_id"] != self.context["region"]["id"]]
+        if rows:
+            names = [f"{self.window.frame_title(self.window.case.data['frames'][row['frame_id']])} · Stand {row['revision']}"
+                     for row in rows]
+            value, ok = QInputDialog.getItem(self, "Frühere Angaben übernehmen", "Dokumentierter Befund", names, 0, False)
+            if ok:
+                row = rows[names.index(value)]
+                self._copy_from = {**row, "status": "unreviewed", "requested_status": "unreviewed", "confirmed": False}
+                self.fill(region_id)
+                self.switched()
+
+    def update_special_summary(self):
+        self.special_summary.setText("\n".join(f"{row['kind']} · {row['position']} · {row['description']}"
+                                               for row in self._special) or "Keine besonderen Merkmale erfasst.")
+
+    def edit_special(self):
+        dialog = QDialog(self)
+        dialog.setWindowTitle("Besondere Merkmale erfassen")
+        form = QFormLayout(dialog)
+        records = [dict(row) for row in self._special]
+        listing = QListWidget()
+        form.addRow(listing)
+        kind, position, description = QLineEdit(), QLineEdit(), make_text()
+        for caption, widget in (("Art", kind), ("Position im Bild", position), ("Beschreibung", description)):
+            form.addRow(caption, widget)
+        identifier = [None]
+        def show():
+            listing.clear()
+            listing.addItems([f"{row['kind']} · {row['position']}" for row in records])
+            identifier[0] = None
+            for widget in (kind, position, description):
+                widget.clear()
+        def select(row):
+            if row >= 0:
+                value = records[row]
+                identifier[0] = value["id"]
+                kind.setText(value["kind"])
+                position.setText(value["position"])
+                description.setPlainText(value["description"])
+        def save():
+            if kind.text().strip() and position.text().strip():
+                entry = {"id": identifier[0] or new_id(), "kind": kind.text(), "position": position.text(),
+                         "description": description.toPlainText()}
+                index = next((i for i, item in enumerate(records) if item["id"] == entry["id"]), len(records))
+                records[index:index + 1] = [entry]
+                show()
+        def remove():
+            if listing.currentRow() >= 0:
+                records.pop(listing.currentRow())
+                show()
+        listing.currentRowChanged.connect(select)
+        actions = QHBoxLayout()
+        for caption, function in (("Übernehmen", save), ("Neuer Eintrag", show), ("Entfernen", remove)):
+            control = QPushButton(caption)
+            control.clicked.connect(function)
+            actions.addWidget(control)
+        form.addRow(actions)
+        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
+        buttons.accepted.connect(dialog.accept)
+        buttons.rejected.connect(dialog.reject)
+        form.addRow(buttons)
+        show()
+        if dialog.exec():
+            save()
+            self._special = records
+            self.update_special_summary()
+            self.switched()
 
     def switch_history(self):
         if not self._loading and self.page.region_id():
@@ -335,11 +474,19 @@ class FindingPane(QWidget):
         original = self.context["original"]
         asset_id = region.get("crop_asset_id") if original else region.get("display_asset_id") or region.get("crop_asset_id")
         current = self.record or {}
+        features = {}
+        for key, (status, assess, presence, free, restrictions) in self._feature_fields.items():
+            detail = {"status": status.currentData(), "assessability": assess.currentData(),
+                      "presence": presence.currentData(), "description": free.toPlainText() if free else answers.get(key, ""),
+                      "limitations": restrictions.text(), "frame_id": frame["id"], "region_version_id": region["id"]}
+            if (detail["status"] != "open" or detail["assessability"] != "unchecked" or detail["presence"] != "unknown"
+                    or detail["description"] or detail["limitations"]):
+                features[key] = detail
         regions = self.window.case.data["regions"]
         supporting_frames = list(dict.fromkeys([*self._support_frames, *(regions[key]["frame_id"] for key in self._support_regions)]))
         updated = dict(current, id=current.get("id") or new_id(), session_id=self.window.active_session()["id"],
                        role=self.role, region_id=region["region_id"], region_version_id=region["id"],
-                       frame_id=frame["id"], answers=answers, numeric_drafts=drafts,
+                       frame_id=frame["id"], answers=answers, features=features, special_features=self._special, numeric_drafts=drafts,
                        visibility=controls["visibility"].currentData(), visibility_reason=controls["visibility_reason"].text(),
                        assessability=controls["assessability"].currentData(), status=controls["work_status"].currentData(),
                        observations=controls["observations"].toPlainText(), limitations=controls["limitations"].toPlainText(),
@@ -347,7 +494,7 @@ class FindingPane(QWidget):
                        supporting_region_ids=self._support_regions, supporting_standalone_frame_ids=self._support_frames,
                        view={"original": original, "asset_id": asset_id,
                              "adjustments": {} if original else region.get("adjustments", {}),
-                             "transform": None if original else region.get("display_transform")})
+                             "transform": region.get("crop_transform" if original else "display_transform")})
         if updated["status"] == "reviewed":
             relevant = (updated["visibility"] in {"visible", "partial"}
                         and updated["assessability"] in {"assessable", "limited"})
@@ -371,6 +518,7 @@ class FindingPane(QWidget):
         self.dirty = False
         self.window.set_save_state("saved")
         self.window.comparison_page.reload_if_current()
+        self.page.update_progress()
         return True
 
 
@@ -387,6 +535,9 @@ class FindingsPage(QWidget):
         navigation = QHBoxLayout()
         navigation.addWidget(button("previous_region", lambda: self.advance(-1)))
         navigation.addWidget(button("next_region", lambda: self.advance(1)))
+        navigation.addWidget(window.make_synchronizer())
+        self.progress = field_label("")
+        navigation.addWidget(self.progress)
         layout.addLayout(navigation)
         workspace = QSplitter()
         self.regions = QListWidget()
@@ -394,7 +545,7 @@ class FindingsPage(QWidget):
         self.regions.setMinimumWidth(145)
         self.regions.setMaximumWidth(245)
         self.regions.setAccessibleName(T["region"])
-        self.regions.currentRowChanged.connect(self.refresh)
+        self.regions.currentRowChanged.connect(self.select_region)
         workspace.addWidget(self.regions)
         self.panes = {role: FindingPane(self, role) for role in ROLES}
         workspace.addWidget(self.panes["trace"])
@@ -412,7 +563,7 @@ class FindingsPage(QWidget):
         layout.addWidget(workspace, 1)
 
     def populate(self, catalog):
-        current = self.region_id()
+        current = self.window.case.data["settings"].get("findings_region", self.region_id()) if self.window.case else self.region_id()
         with QSignalBlocker(self.regions):
             self.regions.clear()
             for index, region in enumerate(catalog.get("regions", [])):
@@ -428,6 +579,14 @@ class FindingsPage(QWidget):
     def region_id(self):
         current = self.regions.currentItem()
         return current.data(Qt.ItemDataRole.UserRole) if current else None
+
+    def select_region(self):
+        if self.window.case and self.region_id() and not self.window._swapping and self.flush():
+            from copy import deepcopy
+            settings = deepcopy(self.window.case.data["settings"])
+            settings["findings_region"] = self.region_id()
+            self.window.case.update_case(settings=settings, action="selection")
+        self.refresh()
 
     def advance(self, increment):
         self.regions.setCurrentRow(max(0, min(self.regions.count()-1, self.regions.currentRow() + increment)))
@@ -448,9 +607,19 @@ class FindingsPage(QWidget):
             for role, pane in self.panes.items():
                 if role != "reference" or not hidden:
                     pane.fill(self.region_id())
+            self.update_progress()
         finally:
             self._updating = False
 
     def flush(self):
         results = [pane.flush() for pane in self.panes.values()]
         return all(results)
+
+    def update_progress(self):
+        session = self.window.active_session()
+        if not session:
+            self.progress.clear()
+            return
+        reviewed = {(row["role"], row["region_id"]) for row in self.window.case.data["findings"].values()
+                    if row["session_id"] == session["id"] and row["status"] == "reviewed"}
+        self.progress.setText(f"{len(reviewed)} von {2 * self.regions.count()} Regionsbefunden geprüft")

@@ -1,6 +1,7 @@
 """Erstellt auf dem aktuellen Betriebssystem eine lokale Desktopdistribution."""
 
 from pathlib import Path
+from runpy import run_path
 from sys import platform
 
 import PyInstaller.__main__
@@ -9,7 +10,8 @@ import PyInstaller.__main__
 def main():
     root = Path(__file__).resolve().parents[1]
     system = "windows" if platform == "win32" else "linux"
-    work = root / "build" / system
+    version = run_path(root / "fic" / "__init__.py")["__version__"]
+    work = root / "build" / system / version
     work.mkdir(parents=True, exist_ok=True)
     PyInstaller.__main__.run([
         "--name", "Gesichtsbildvergleich",
@@ -17,7 +19,7 @@ def main():
         "--paths", str(root),
         "--workpath", str(work),
         "--specpath", str(work),
-        "--distpath", str(root / "dist" / system),
+        "--distpath", str(root / "dist" / system / version),
         "--add-data", f"{root / 'fic' / 'resources'}:fic/resources",
         "--collect-all", "mediapipe",
         "--collect-binaries", "onnxruntime",

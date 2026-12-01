@@ -1,6 +1,4 @@
 {
-  "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "untersuchung.schema.json",
   "$defs": {
     "Asset": {
       "additionalProperties": true,
@@ -93,6 +91,20 @@
             "$ref": "#/$defs/Asset"
           },
           "title": "Assets",
+          "type": "object"
+        },
+        "archived_assets": {
+          "additionalProperties": {
+            "$ref": "#/$defs/Asset"
+          },
+          "title": "Archived Assets",
+          "type": "object"
+        },
+        "unavailable_history_assets": {
+          "additionalProperties": {
+            "$ref": "#/$defs/Asset"
+          },
+          "title": "Unavailable History Assets",
           "type": "object"
         },
         "materials": {
@@ -403,6 +415,67 @@
       "title": "Face",
       "type": "object"
     },
+    "FeatureObservation": {
+      "additionalProperties": true,
+      "properties": {
+        "status": {
+          "default": "open",
+          "enum": [
+            "open",
+            "recorded",
+            "reviewed"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "assessability": {
+          "default": "unchecked",
+          "enum": [
+            "assessable",
+            "limited",
+            "not_assessable",
+            "unchecked"
+          ],
+          "title": "Assessability",
+          "type": "string"
+        },
+        "presence": {
+          "default": "unknown",
+          "enum": [
+            "unknown",
+            "present",
+            "absent",
+            "not_applicable"
+          ],
+          "title": "Presence",
+          "type": "string"
+        },
+        "description": {
+          "default": "",
+          "title": "Description",
+          "type": "string"
+        },
+        "limitations": {
+          "default": "",
+          "title": "Limitations",
+          "type": "string"
+        },
+        "frame_id": {
+          "title": "Frame Id",
+          "type": "string"
+        },
+        "region_version_id": {
+          "title": "Region Version Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "frame_id",
+        "region_version_id"
+      ],
+      "title": "FeatureObservation",
+      "type": "object"
+    },
     "FileEntry": {
       "additionalProperties": false,
       "properties": {
@@ -515,6 +588,20 @@
           "additionalProperties": true,
           "title": "Answers",
           "type": "object"
+        },
+        "features": {
+          "additionalProperties": {
+            "$ref": "#/$defs/FeatureObservation"
+          },
+          "title": "Features",
+          "type": "object"
+        },
+        "special_features": {
+          "items": {
+            "$ref": "#/$defs/SpecialFeature"
+          },
+          "title": "Special Features",
+          "type": "array"
         },
         "visibility": {
           "default": "unchecked",
@@ -896,6 +983,86 @@
           "default": null,
           "title": "Rect"
         },
+        "quad": {
+          "anyOf": [
+            {
+              "maxItems": 4,
+              "minItems": 4,
+              "prefixItems": [
+                {
+                  "maxItems": 2,
+                  "minItems": 2,
+                  "prefixItems": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "number"
+                    }
+                  ],
+                  "type": "array"
+                },
+                {
+                  "maxItems": 2,
+                  "minItems": 2,
+                  "prefixItems": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "number"
+                    }
+                  ],
+                  "type": "array"
+                },
+                {
+                  "maxItems": 2,
+                  "minItems": 2,
+                  "prefixItems": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "number"
+                    }
+                  ],
+                  "type": "array"
+                },
+                {
+                  "maxItems": 2,
+                  "minItems": 2,
+                  "prefixItems": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "number"
+                    }
+                  ],
+                  "type": "array"
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Quad"
+        },
+        "logical_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Logical Id"
+        },
         "method": {
           "title": "Method",
           "type": "string"
@@ -1076,6 +1243,40 @@
       ],
       "title": "Session",
       "type": "object"
+    },
+    "SpecialFeature": {
+      "additionalProperties": true,
+      "properties": {
+        "id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]*$",
+          "title": "Id",
+          "type": "string"
+        },
+        "kind": {
+          "minLength": 1,
+          "title": "Kind",
+          "type": "string"
+        },
+        "position": {
+          "minLength": 1,
+          "title": "Position",
+          "type": "string"
+        },
+        "description": {
+          "default": "",
+          "title": "Description",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "position"
+      ],
+      "title": "SpecialFeature",
+      "type": "object"
     }
   },
   "additionalProperties": false,
@@ -1129,7 +1330,6 @@
     "files",
     "omitted_assets"
   ],
-  "title": "Forensischer Gesichtsbildvergleich – Untersuchungspaket",
-  "type": "object",
-  "description": "Schema 1.0.0. JSON in UTF-8. Die Anwendung speichert Ereigniszeiten im ISO-8601-Format mit Zeitzonenoffset."
+  "title": "PackageDocument",
+  "type": "object"
 }

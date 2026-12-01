@@ -41,6 +41,8 @@ class MaterialPane(QWidget):
         self.role = role
         self.material_id = self.frame_id = self.face_id = None
         self.preview = None
+        self.detail_return = None
+        self.detail_picture = None
         self.metadata = {}
         self.adjustments = {}
         self.rectangles = []
@@ -53,9 +55,10 @@ class MaterialPane(QWidget):
         self.seek_serial = 0
         self.paint_serial = 0
         self.native_token = 0
+        self.localizing = self.analysing = None
 
         layout = QVBoxLayout(self)
-        heading = QLabel(T["role_" + role])
+        heading = self.heading = QLabel(T["role_" + role])
         heading.setProperty("heading", True)
         heading.setAccessibleName(T["role_" + role])
         heading.setObjectName(role + "_heading")
@@ -89,7 +92,7 @@ class MaterialPane(QWidget):
         self.info = field_label(T["drop"])
         self.info.setObjectName(role + "_info")
         self.info.setMinimumHeight(28)
-        layout.addWidget(self.info)
+        layout.insertWidget(2, self.info)
 
         self.video_panel = QWidget()
         video_layout = QVBoxLayout(self.video_panel)
@@ -106,19 +109,22 @@ class MaterialPane(QWidget):
         bar(video_layout, self.play, button("previous_frame", lambda: window.seek_video(self, direction=-1)),
             button("next_frame", lambda: window.seek_video(self, direction=1)))
         bar(video_layout, button("capture", lambda: window.capture_preview(self)), self.video_info)
-        layout.addWidget(self.video_panel)
+        layout.insertWidget(3, self.video_panel)
         self.video_panel.hide()
 
-        self.region = QComboBox()
+        self.region = QComboBox(self)
+        self.region.hide()
         self.region.setAccessibleName(T["region"])
         self.region.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
         self.region.setMinimumContentsLength(18)
         self.region.currentIndexChanged.connect(lambda: window.prepare_region_changed(self))
-        self.versions = QComboBox()
+        self.versions = QComboBox(self)
+        self.versions.hide()
         self.versions.setAccessibleName(T["region_version"])
         self.versions.currentIndexChanged.connect(lambda: window.render_material(self))
         self.versions.setMinimumContentsLength(8)
-        self.tools = QToolButton()
+        self.tools = QToolButton(self)
+        self.tools.hide()
         self.tools.setText(T["edit"])
         self.tools.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
         menu = QMenu(self.tools)
@@ -136,29 +142,29 @@ class MaterialPane(QWidget):
             ("analyse", lambda: window.infer_face(self, self.face_id)),
         ):
             menu.addAction(T[key], action)
+        menu.addAction("Ausrichtungspunkte festlegen…", lambda: window.select_alignment(self))
+        menu.addSeparator()
+        menu.addAction(T["fit"], self.viewer.fit)
+        menu.addAction(T["actual"], self.viewer.actual)
+        menu.addAction(T["original"], self.show_original)
+        menu.addAction(T["edited"], self.show_edited)
+        menu.addAction(T["reset"], self.reset_view)
         self.tools.setMenu(menu)
-        selectors = QHBoxLayout()
-        selectors.addWidget(self.region, 1)
-        selectors.addWidget(self.versions, 1)
-        selectors.addWidget(self.tools)
-        layout.addLayout(selectors)
-        bar(layout, button("manual_face", lambda: window.start_rectangle(self, "face")),
-            button("manual_region", lambda: window.start_rectangle(self, "region")))
-        bar(layout, button("fit", self.viewer.fit), button("actual", self.viewer.actual),
-            button("original", self.show_original), button("edited", self.show_edited))
-
-        toggles = QGridLayout()
+        self.viewer.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        self.viewer.customContextMenuRequested.connect(lambda point: menu.exec(self.viewer.viewport().mapToGlobal(point)))
+        overlays = menu.addMenu("Überlagerungen")
         self.overlays = {}
-        for index, key in enumerate(("rectangles", "mask", "landmarks", "annotations")):
-            widget = QCheckBox(T[key])
+        for key in ("rectangles", "mask", "landmarks", "annotations"):
+            widget = overlays.addAction(T[key])
+            widget.setCheckable(True)
             widget.setChecked(key in {"rectangles", "annotations"})
             widget.toggled.connect(lambda: window.render_material(self))
             self.overlays[key] = widget
-            toggles.addWidget(widget, index // 2, index % 2)
-        layout.addLayout(toggles)
 
         controls = QGridLayout()
         self.sliders = {}
+        self.values = {}
+        self._loading_adjustments = False
         locale = swiss_locale()
         for i, (key, low, high, default) in enumerate((
             ("brightness", -100, 100, 0), ("contrast", -100, 100, 0),
@@ -178,17 +184,22 @@ class MaterialPane(QWidget):
                 self.update_adjustments()
 
             slider.valueChanged.connect(changed)
+            slider.sliderPressed.connect(lambda: self.view_timer.stop())
+            slider.sliderReleased.connect(lambda: self.view_timer.start())
             self.sliders[key] = slider
+            self.values[key] = value
             controls.addWidget(label, i // 2, (i % 2) * 3)
             controls.addWidget(slider, i // 2, (i % 2) * 3 + 1)
             controls.addWidget(value, i // 2, (i % 2) * 3 + 2)
         layout.addLayout(controls)
-        self.grayscale = QCheckBox(T["grayscale"])
-        self.mirror = QCheckBox(T["mirror"])
+        self.grayscale = menu.addAction(T["grayscale"])
+        self.mirror = menu.addAction(T["mirror"])
         for checkbox in (self.grayscale, self.mirror):
+            checkbox.setCheckable(True)
             checkbox.toggled.connect(self.update_adjustments)
-        bar(layout, self.grayscale, self.mirror, button("reset", self.reset_adjustments),
-            button("save_view", lambda: window.commit_view(self)))
+        menu.addAction(T["save_view"], lambda: window.commit_view(self))
+        self.view_timer = QTimer(self, singleShot=True, interval=380)
+        self.view_timer.timeout.connect(lambda: window.commit_view(self))
         self.render_timer = QTimer(self, singleShot=True, interval=45)
         self.render_timer.timeout.connect(lambda: window.render_material(self))
         self.seek_timer = QTimer(self, singleShot=True, interval=45)
@@ -234,12 +245,22 @@ class MaterialPane(QWidget):
         self.adjustments["grayscale"] = self.grayscale.isChecked()
         self.adjustments["mirror"] = self.mirror.isChecked()
         self.render_timer.start()
+        if not self._loading_adjustments and not any(slider.isSliderDown() for slider in self.sliders.values()):
+            self.view_timer.start()
 
     def reset_adjustments(self, values=None):
         values = values or {}
-        for key, slider in self.sliders.items():
-            value = int(round(values.get(key, 1) * 100)) if key == "gamma" else int(values.get(key, 0))
-            slider.setValue(value)
-        self.grayscale.setChecked(bool(values.get("grayscale", False)))
-        self.mirror.setChecked(bool(values.get("mirror", False)))
-        self.update_adjustments()
+        self._loading_adjustments = True
+        try:
+            for key, slider in self.sliders.items():
+                value = int(round(values.get(key, 1) * 100)) if key == "gamma" else int(values.get(key, 0))
+                slider.setValue(value)
+            self.grayscale.setChecked(bool(values.get("grayscale", False)))
+            self.mirror.setChecked(bool(values.get("mirror", False)))
+            self.update_adjustments()
+        finally:
+            self._loading_adjustments = False
+
+    def reset_view(self):
+        self.reset_adjustments()
+        self.view_timer.start()
