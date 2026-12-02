@@ -19,6 +19,7 @@ from .ui_view import ImageView
 ACTIONS = {
     "create_case": "Fallbeginn", "update_case": "Fallangaben geändert", "case_properties": "Falleigenschaften",
     "navigation": "Bildausschnitt navigiert", "synchronization": "Synchronisierung geändert",
+    "alignment_guides": "Anzeige der Ausrichtungslinien geändert",
     "change_selected_frame": "Arbeitsquelle gewechselt", "manual_face": "Gesicht manuell festgelegt",
     "localize_faces": "Gesichtskandidaten bestimmt", "analyse_face": "Orientierung und Masken erzeugt",
     "manual_region": "Region bearbeitet", "view_commit": "Bildparameter übernommen",

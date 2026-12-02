@@ -1,12 +1,13 @@
 """Bildbetrachter mit Bearbeitung in vollaufgelösten Basiskoordinaten."""
 
 from pathlib import Path
-from math import hypot, isfinite
+from math import dist, hypot, isfinite
 
 from PySide6.QtCore import QPointF, QRectF, Qt, Signal, QTimer
 from PySide6.QtGui import QColor, QBrush, QPainter, QPen, QPixmap, QPolygonF, QTransform
 from PySide6.QtWidgets import QGraphicsScene, QGraphicsView
 
+from .alignment import eye_angle
 from .ui_text import T
 
 
@@ -52,6 +53,8 @@ class ImageView(QGraphicsView):
         self._transform = QTransform()
         self._bounds = (0, 0)
         self._rectangles = []
+        self._guide_eyes = None
+        self._guides_visible = False
         self._reference = None
         self.shared_zoom_limits = None
         self._space = False
@@ -67,7 +70,7 @@ class ImageView(QGraphicsView):
         self._message = text
         self.viewport().update()
 
-    def set_picture(self, image, affine=None, dimensions=None, *, rectangles=(), points=(), mask=None, notes=()):
+    def set_picture(self, image, affine=None, dimensions=None, *, rectangles=(), points=(), mask=None, notes=(), guides=None):
         previous_center = None
         if self._image is not None and not self._fit:
             inverse, _ = self._transform.inverted()
@@ -75,7 +78,9 @@ class ImageView(QGraphicsView):
         self._image = image
         self._rectangles = tuple(rectangles)
         self.presentation = (image, affine, dimensions, {"rectangles": tuple(rectangles),
-                             "points": tuple(points), "mask": mask, "notes": tuple(notes)}) if image is not None else None
+                             "points": tuple(points), "mask": mask, "notes": tuple(notes),
+                             "guides": guides}) if image is not None else None
+        self.set_alignment_reference(guides)
         self.scene().clear()
         self._working = None
         if image is None or image.isNull():
@@ -176,6 +181,38 @@ class ImageView(QGraphicsView):
                 screen = self.mapFromScene(self._transform.map(point))
                 painter.drawRect(screen.x() - 4, screen.y() - 4, 8, 8)
             painter.restore()
+        if lines := self.alignment_lines():
+            painter.save()
+            painter.setClipRect(self._image_rect)
+            for colour, width in (("#152633", 3), ("#8df3ff", 1)):
+                pen = QPen(QColor(colour), width, Qt.PenStyle.DashLine)
+                pen.setCosmetic(True)
+                pen.setDashPattern([8 / width, 5 / width])
+                painter.setPen(pen)
+                for start, end in lines:
+                    painter.drawLine(start, end)
+            painter.restore()
+
+    def show_alignment_guides(self, visible):
+        self._guides_visible = visible
+        self.viewport().update()
+
+    def set_alignment_reference(self, reference):
+        self._guide_eyes = reference["eyes"] if reference and eye_angle(reference) is not None else None
+        if self.presentation is not None:
+            self.presentation[3]["guides"] = reference
+        self.viewport().update()
+
+    def alignment_lines(self):
+        if self._image is None or not self._guides_visible or not self._guide_eyes:
+            return ()
+        a, b = (self._transform.map(QPointF(*eye)) for eye in self._guide_eyes)
+        spacing = dist(a.toTuple(), b.toTuple())
+        left = min(a.x(), b.x()) - 0.25 * spacing
+        right = max(a.x(), b.x()) + 0.25 * spacing
+        above = min(a.y(), b.y()) - 0.12 * spacing
+        below = max(a.y(), b.y()) + 0.12 * spacing
+        return tuple((QPointF(left, y), QPointF(right, y)) for y in (above, below))
 
     def edit(self, mode, rect=None):
         self._mode = mode

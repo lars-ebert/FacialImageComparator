@@ -12,6 +12,7 @@ from PySide6.QtWidgets import (
 
 from .alignment import common_reference, eye_angle
 from .ui_material import ROLES, active_region, region_identity, render_crop_picture
+from .ui_text import T
 
 NODE = Qt.ItemDataRole.UserRole
 
@@ -35,6 +36,9 @@ class Workspace:
         self.edit_toggle = self.make_toggle("Bearbeiten", "edit_images", self.set_editing)
         commands.addWidget(self.edit_toggle)
         commands.addWidget(self.make_synchronizer())
+        self.guides_toggle = self.make_toggle(T["alignment_guides"], "alignment_guides", self.change_alignment_guides)
+        self.guides_toggle.setToolTip(T["alignment_guides_help"])
+        commands.addWidget(self.guides_toggle)
         self.tree_toggle = self.make_toggle("Regionsbaum", "toggle_regions", lambda value: self.tree.setVisible(value))
         commands.addWidget(self.tree_toggle)
         self.alignment_status = QLabel()
@@ -95,6 +99,20 @@ class Workspace:
             with QSignalBlocker(button):
                 button.setChecked(enabled)
                 button.setEnabled(self.case is not None)
+
+    def refresh_alignment_guides(self):
+        enabled = bool(self.case and self.case.data["settings"].get("alignment_guides"))
+        with QSignalBlocker(self.guides_toggle):
+            self.guides_toggle.setChecked(enabled)
+            self.guides_toggle.setEnabled(self.case is not None)
+        for pane in self.panes.values():
+            pane.viewer.show_alignment_guides(enabled)
+
+    def change_alignment_guides(self, enabled):
+        if self.case and not self._swapping:
+            settings = {**self.case.data["settings"], "alignment_guides": enabled}
+            self.case.update_case(settings=settings, action="alignment_guides")
+            self.refresh_alignment_guides()
 
     def change_synchronization(self, enabled):
         if not self.case or self._swapping:
@@ -495,5 +513,6 @@ class Workspace:
             return
         pane.native_token += 1
         self.case.put("faces", {**face, "alignment": alignment}, "alignment_points")
+        pane.viewer.set_alignment_reference(alignment)
         pane.sliders["rotation"].setValue(round(-angle if pane.adjustments.get("mirror") else angle))
         self.commit_view(pane)

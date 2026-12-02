@@ -579,7 +579,7 @@ class Preparation:
         adjustments = {} if pane.original_mode else dict(pane.adjustments)
         affine = imaging.view_affine(*dims, adjustments)
         rectangles = []
-        mask = points = None
+        mask = points = guides = None
         notes = []
         if frame and not pane.preview:
             focus = self.case.data["regions"].get(pane.versions.currentData())
@@ -593,6 +593,7 @@ class Preparation:
                         rectangles.append((("region", entry["id"]), entry.get("quad") or entry["rect"],
                                            bool(focus and entry["id"] == focus["id"])))
             face = self.case.data["faces"].get(pane.face_id, {})
+            guides = face.get("alignment")
             if pane.overlays["mask"].isChecked():
                 mask = self.path((focus or {}).get("mask_asset_id") or face.get("mask_asset_id"))
             if pane.overlays["landmarks"].isChecked():
@@ -605,7 +606,8 @@ class Preparation:
         def place(scene):
             if pane.paint_serial == serial and self.loupe_role != pane.role:
                 picture, overlay, landmarks = scene
-                pane.viewer.set_picture(picture, affine, dims, rectangles=rectangles, mask=overlay, points=landmarks, notes=notes)
+                pane.viewer.set_picture(picture, affine, dims, rectangles=rectangles, mask=overlay, points=landmarks,
+                                        notes=notes, guides=guides)
                 if pane.detail_return:
                     pane.viewer.apply_bookmark(pane.detail_return)
                     pane.detail_return = None

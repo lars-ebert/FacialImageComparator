@@ -48,11 +48,8 @@ def test_review_reveals_primary_only_after_own_findings(qapp, qtbot, tmp_path, m
     row = next(i for i in range(regions.count()) if regions.item(i).data(Qt.ItemDataRole.UserRole) == "eye_left")
     regions.setCurrentRow(row)
     trace = window.findings_page.panes["trace"]
-    for field, value in (("visibility", "hidden"), ("assessability", "not_assessable"),
-                         ("work_status", "reviewed")):
-        option = trace._general[field]
-        option.setCurrentIndex(option.findData(value))
-    trace._general["visibility_reason"].setText("Für diese Übung als verdeckt dokumentiert.")
+    for field, value in (("visibility", "hidden"), ("assessability", "not_assessable")):
+        trace._general[field].buttons[value].click()
     trace._general["confirmed"].setChecked(True)
     assert trace.flush()
     assert trace.record["status"] == "reviewed"

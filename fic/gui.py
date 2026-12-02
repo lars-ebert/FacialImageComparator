@@ -277,6 +277,7 @@ class MainWindow(QMainWindow, Preparation, Workspace):
             QTabBar::tab:selected { background: #ffffff; color: #16586f; }
             QLineEdit, QComboBox, QPlainTextEdit { background: #ffffff; }
             QToolButton, QPushButton { padding: 3px 7px; }
+            QToolButton[findingChoice="true"]:checked { background: #c3e5ee; color: #123646; font-weight: 600; }
             QSplitter::handle { background: #d9e1ea; }
             QHeaderView::section { background: #e3ebf3; padding: 4px; }
         """)
@@ -565,6 +566,7 @@ class MainWindow(QMainWindow, Preparation, Workspace):
             if selection:
                 self.mark_tree(tuple(selection))
             self.refresh_synchronization()
+            self.refresh_alignment_guides()
             self.set_editing(False)
             self.findings_page.populate(catalog)
             self.comparison_page.refresh()

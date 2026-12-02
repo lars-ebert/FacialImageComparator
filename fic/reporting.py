@@ -531,7 +531,7 @@ def report_is_current(report: dict, snapshot: dict) -> bool:
         return False
     for event in snapshot["events"]:
         if (event.get("revision", 0) <= revision or event.get("history_kind") == "audit"
-                or event.get("action") in {"navigation", "synchronization", "tree_visibility", "selection"}):
+                or event.get("action") in {"navigation", "synchronization", "alignment_guides", "tree_visibility", "selection"}):
             continue
         changes = event.get("changes", [])
         if not changes or any(

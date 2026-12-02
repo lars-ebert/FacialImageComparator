@@ -1,5 +1,11 @@
 # Fortschritt
 
+## Version 0.2.3 · 02.12.2026
+
+- Schräge Drehungen verwenden vierfache Abtastung in beiden Achsen mit flächengewichteter Ausgabe. Die Prüfung verglich das kachelweise Ergebnis mit einer vollständig vervierfachten Rotationsfläche und kontrollierte transparente 16-Bit-Kanten, kategoriale Masken und die 1:1-Ansicht.
+- Die Befunderhebung bietet direkte Auswahlschaltflächen. Der Fortschritt zählt die Befunde mit Eingaben. Die fachliche Bestätigung bleibt eine eigene Handlung. In der Vorbereitung lässt sich die Anzeige der aus Augenpunkten abgeleiteten Hilfslinien pro Fall einschalten.
+- Je 49 Tests bestanden auf Windows und unter Ubuntu in WSL2 ohne Netzwerkzugang. Der zusätzliche native Windows-Durchlauf mit zwei öffentlichen Fotos prüfte die Position und Wiedergabe der Hilfslinien, die Befundansicht und den Export. Die Skalierungsprüfung unter Windows bestand auch bei 125 Prozent.
+
 ## Version 0.2.2 · 01.12.2026
 
 - Die Ohrmuschel erhält eine eigene Maske. Abgetrennte Ohrpixel werden aus dem Vorschlag entfernt, und der Rand ihres Bildausschnitts beträgt fünf Prozent der kürzeren Seite, auf ganze Pixel aufgerundet.

@@ -13,6 +13,7 @@ from fic.gui import MainWindow, localize, qt_environment
 from fic.reporting import verify_package
 from fic.store import sha256_file
 from fic.terms import swiss_locale
+from fic.ui_findings import ChoiceButtons
 from fic.ui_material import active_region
 
 qt_environment()
@@ -31,6 +32,9 @@ def make_still(path, contrast):
 
 
 def select(combo, value):
+    if isinstance(combo, ChoiceButtons):
+        combo.buttons[value].click()
+        return
     position = combo.findData(value)
     assert position >= 0, (combo.objectName(), value)
     combo.setCurrentIndex(position)
@@ -103,15 +107,26 @@ def test_vollstaendiger_manueller_qt_arbeitsablauf(qapp, qtbot, tmp_path):
     listing = window.findings_page.regions
     index = next(i for i in range(listing.count()) if listing.item(i).data(Qt.ItemDataRole.UserRole) == "eye_left")
     listing.setCurrentRow(index)
+    trace_pane = window.findings_page.panes["trace"]
+    form = trace_pane.scroll.widget()
+    assert not form.findChildren(QComboBox)
+    assert "work_status" not in trace_pane._general and "visibility_reason" not in trace_pane._general
+    assert window.findings_page.progress.text().startswith("0 von")
+    assert not window.case.data["findings"]
+    choice = form.findChild(ChoiceButtons, "trace_question_palpebral_fissure")
+    trace_pane.scroll.ensureWidgetVisible(choice.buttons["rising"])
+    qtbot.mouseClick(choice.buttons["rising"], Qt.MouseButton.LeftButton)
+    qtbot.waitUntil(lambda: trace_pane.record is not None, timeout=2000)
+    assert trace_pane.record["features"]["palpebral_fissure"]["status"] == "recorded"
+    assert window.findings_page.progress.text().startswith("1 von")
     for role, option, observation in (
         ("trace", "rising", "  Grösse geprüft.\nHeller Bildausschnitt.  "),
         ("reference", "level", "Äusserer Augenwinkel ungefähr gleich hoch."),
     ):
         widget = window.findings_page.panes[role]
-        select(widget.findChild(QComboBox, role + "_visibility"), "visible")
-        select(widget.findChild(QComboBox, role + "_assessability"), "assessable")
-        select(widget.findChild(QComboBox, role + "_work_status"), "reviewed")
-        select(widget.findChild(QComboBox, role + "_question_palpebral_fissure"), option)
+        select(widget.findChild(ChoiceButtons, role + "_visibility"), "visible")
+        select(widget.findChild(ChoiceButtons, role + "_assessability"), "assessable")
+        select(widget.findChild(ChoiceButtons, role + "_question_palpebral_fissure"), option)
         widget.findChild(QPlainTextEdit, role + "_observations").setPlainText(observation)
         widget._general["confirmed"].setChecked(True)
     trace_finding = window.findings_page.panes["trace"]

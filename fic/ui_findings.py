@@ -1,11 +1,11 @@
 """Unabhängig gebundene Befunde und kataloggesteuerte Merkmalsbeschreibung."""
 
-from PySide6.QtCore import QSignalBlocker, Qt, QTimer
+from PySide6.QtCore import QSignalBlocker, Qt, QTimer, Signal
 from PySide6.QtGui import QImage
 from PySide6.QtWidgets import (
-    QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFormLayout, QHBoxLayout, QLabel,
-    QInputDialog, QLineEdit, QListWidget, QListWidgetItem, QMenu, QPlainTextEdit, QPushButton, QScrollArea, QSplitter,
-    QVBoxLayout, QWidget,
+    QButtonGroup, QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFormLayout, QGridLayout, QHBoxLayout,
+    QLineEdit, QListWidget, QListWidgetItem, QMenu, QPlainTextEdit, QPushButton, QScrollArea, QSplitter,
+    QToolButton, QVBoxLayout, QWidget,
 )
 
 from .imaging import view_affine
@@ -27,6 +27,45 @@ def combo(group, default=None):
         result.addItem(text, key)
     result.setCurrentIndex(max(0, result.findData(default)))
     return result
+
+
+class ChoiceButtons(QWidget):
+    changed = Signal()
+
+    def __init__(self, options, selected, *, multiple=False):
+        super().__init__()
+        self.multiple = multiple
+        self.buttons = {}
+        self.group = QButtonGroup(self)
+        self.group.setExclusive(not multiple)
+        layout = QGridLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        columns = 1 if any(len(text) > 26 for _, text in options) else 2
+        layout.setColumnStretch(columns, 1)
+        for index, (key, text) in enumerate(options):
+            choice = QToolButton()
+            choice.setText(text)
+            choice.setCheckable(True)
+            choice.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+            choice.setProperty("findingChoice", True)
+            self.group.addButton(choice)
+            self.buttons[key] = choice
+            choice.setChecked(key in (selected or []) if multiple else key == selected)
+            layout.addWidget(choice, index // columns, index % columns, Qt.AlignmentFlag.AlignLeft)
+        self.setFocusProxy(self.group.checkedButton() or next(iter(self.buttons.values()), None))
+        self.group.buttonClicked.connect(lambda _: self.changed.emit())
+
+    def value(self):
+        selected = [key for key, button in self.buttons.items() if button.isChecked()]
+        return selected if self.multiple else next(iter(selected), None)
+
+
+def finding_has_input(finding):
+    return (any(value not in (None, [], "") for value in finding.get("answers", {}).values())
+            or any(finding.get(key) for key in ("numeric_drafts", "features", "special_features", "observations",
+                                                "limitations", "visibility_reason", "supporting_frame_ids"))
+            or finding.get("visibility") not in (None, "unchecked")
+            or finding.get("assessability") not in (None, "unchecked"))
 
 
 def make_text(text="", height=65):
@@ -74,9 +113,10 @@ class FindingPane(QWidget):
         top.addWidget(self.picture, 2)
         self.source = field_label(T["no_region"])
         top.addWidget(self.source)
-        self.history = QComboBox()
+        self.history = QListWidget()
         self.history.setAccessibleName(T["saved_observations"])
-        self.history.currentIndexChanged.connect(self.switch_history)
+        self.history.currentItemChanged.connect(self.switch_history)
+        self.history.hide()
         top.addWidget(self.history)
         self.picture.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         self.picture.customContextMenuRequested.connect(self.picture_menu)
@@ -96,10 +136,12 @@ class FindingPane(QWidget):
         self.autosave.start()
 
     def make_state(self, form, name, key, default):
-        widget = combo(name, default)
+        widget = ChoiceButtons(list(TERMS[name].items()), default)
         widget.setObjectName(f"{self.role}_{key}")
-        widget.currentIndexChanged.connect(self.switched)
-        form.addRow(T[key], widget)
+        widget.setAccessibleName(T[key])
+        form.addRow(field_label(T[key]))
+        form.addRow(widget)
+        widget.changed.connect(self.switched)
         self._general[key] = widget
 
     def plain_field(self, form, key, text=""):
@@ -117,17 +159,22 @@ class FindingPane(QWidget):
         self._general = {}
         self._answer_fields = []
         self._feature_fields = {}
-        history_combo = self.history
-        with QSignalBlocker(history_combo):
-            history_combo.clear()
-            history_combo.addItem(T["blank_finding"], None)
+        with QSignalBlocker(self.history):
+            self.history.clear()
+            self.history.addItem(T["blank_finding"])
+            row = 0
             if self.window.case:
                 for item in self.window.finding_history(self.role, region_id):
                     frame = self.window.case.data["frames"].get(item["frame_id"], {})
                     source = self.window.frame_title(frame) if frame else T["no_frame"]
-                    history_combo.addItem(f"{source} · {label('finding_status', item['status'])} · {item.get('revision', '')}", item["id"])
-            if historical_id:
-                history_combo.setCurrentIndex(max(0, history_combo.findData(historical_id)))
+                    entry = QListWidgetItem(f"{source} · {label('finding_status', item['status'])} · {item.get('revision', '')}")
+                    entry.setData(Qt.ItemDataRole.UserRole, item["id"])
+                    self.history.addItem(entry)
+                    if item["id"] == historical_id:
+                        row = self.history.count() - 1
+            self.history.setCurrentRow(row)
+            self.history.setVisible(self.history.count() > 1)
+            self.history.setFixedHeight(min(3, self.history.count()) * self.history.sizeHintForRow(0) + 6)
         body = QWidget()
         form = QFormLayout(body)
         form.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapLongRows)
@@ -181,14 +228,10 @@ class FindingPane(QWidget):
         for note in region.get("annotations", []):
             form.addRow(T["annotations"], field_label(note["text"]))
         self.make_state(form, "visibility", "visibility", model.get("visibility", region.get("visibility", "unchecked")))
-        reason = QLineEdit(model.get("visibility_reason", ""))
-        reason.textChanged.connect(self.switched)
-        self._general["visibility_reason"] = reason
-        form.addRow(T["visibility_reason"], reason)
         self.make_state(form, "assessability", "assessability", model.get("assessability", "unchecked"))
-        state = model.get("status", "unreviewed")
-        self.make_state(form, "finding_status", "work_status",
-                        state if state == "review_required" else model.get("requested_status", state))
+        stale = model.get("status") == "review_required"
+        if stale:
+            form.addRow(field_label(label("finding_status", "review_required")))
         for question in definition["questions"]:
             self.add_question(form, question, model.get("answers", {}).get(question["id"]),
                               model.get("numeric_drafts", {}).get(question["id"]), model.get("features", {}).get(question["id"], {}))
@@ -203,7 +246,7 @@ class FindingPane(QWidget):
         self.plain_field(form, "limitations", model.get("limitations", ""))
         confirmed = QCheckBox(T["confirmation"])
         confirmed.setObjectName(self.role + "_confirmation")
-        confirmed.setChecked(bool(model.get("confirmed")))
+        confirmed.setChecked(bool(model.get("confirmed")) and not stale)
         confirmed.toggled.connect(self.switched)
         self._general["confirmed"] = confirmed
         form.addRow(confirmed)
@@ -229,27 +272,12 @@ class FindingPane(QWidget):
         form.addRow(help_text)
         key = self.role + "_question_" + question["id"]
         kind = question["type"]
-        if kind == "single":
-            editor = QComboBox()
-            editor.addItem(T["no_answer"], None)
-            for option in question["options"]:
-                editor.addItem(option["label"], option["id"])
-            editor.setCurrentIndex(max(0, editor.findData(value)))
-            editor.currentIndexChanged.connect(self.switched)
-        elif kind == "multiple":
-            editor = QWidget()
-            layout = QHBoxLayout(editor)
-            layout.setContentsMargins(0, 0, 0, 0)
-            boxes = QVBoxLayout()
-            editor.boxes = []
-            for option in question["options"]:
-                box = QCheckBox(option["label"])
-                box.setChecked(option["id"] in (value or []))
-                box.toggled.connect(self.switched)
-                editor.boxes.append((option["id"], box))
-                boxes.addWidget(box)
-            layout.addLayout(boxes)
-            layout.addStretch()
+        if kind in ("single", "multiple"):
+            options = [(option["id"], option["label"]) for option in question["options"]]
+            if kind == "single":
+                options.insert(0, (None, T["no_answer"]))
+            editor = ChoiceButtons(options, value, multiple=kind == "multiple")
+            editor.changed.connect(self.switched)
         elif kind == "number":
             current = draft if draft is not None else format_number(value) if value is not None else ""
             editor = QLineEdit(current)
@@ -263,12 +291,13 @@ class FindingPane(QWidget):
         form.addRow(editor)
         self._answer_fields.append((question, editor))
         fields = QFormLayout()
-        status = combo("feature_status", detail.get("status", "open"))
-        assess = combo("assessability", detail.get("assessability", "unchecked"))
-        presence = combo("presence", detail.get("presence", "unknown"))
-        for caption, field in (("Bearbeitung", status), (T["assessability"], assess), ("Vorhandensein", presence)):
-            field.currentIndexChanged.connect(self.switched)
-            fields.addRow(caption, field)
+        assess = ChoiceButtons(list(TERMS["assessability"].items()), detail.get("assessability", "unchecked"))
+        presence = ChoiceButtons(list(TERMS["presence"].items()), detail.get("presence", "unknown"))
+        for caption, field in ((T["assessability"], assess), ("Vorhandensein", presence)):
+            field.changed.connect(self.switched)
+            field.setAccessibleName(caption)
+            fields.addRow(field_label(caption))
+            fields.addRow(field)
         free = None if kind == "text" else make_text(detail.get("description", ""), 40)
         if free:
             free.textChanged.connect(self.switched)
@@ -277,7 +306,7 @@ class FindingPane(QWidget):
         restriction.textChanged.connect(self.switched)
         fields.addRow(T["limitations"], restriction)
         form.addRow(fields)
-        self._feature_fields[question["id"]] = status, assess, presence, free, restriction
+        self._feature_fields[question["id"]] = assess, presence, free, restriction
 
     def picture_menu(self, point):
         menu = QMenu(self)
@@ -290,6 +319,24 @@ class FindingPane(QWidget):
         menu.addAction("Frühere Angaben zur erneuten Prüfung übernehmen", self.copy_previous)
         menu.exec(self.picture.viewport().mapToGlobal(point))
 
+    def choose_evidence(self, title, caption, names):
+        dialog = QDialog(self)
+        dialog.setWindowTitle(title)
+        dialog.resize(640, 340)
+        layout = QVBoxLayout(dialog)
+        layout.addWidget(field_label(caption))
+        listing = QListWidget()
+        listing.setAccessibleName(caption)
+        listing.addItems(names)
+        listing.setCurrentRow(0)
+        layout.addWidget(listing)
+        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
+        buttons.accepted.connect(dialog.accept)
+        buttons.rejected.connect(dialog.reject)
+        listing.itemActivated.connect(dialog.accept)
+        layout.addWidget(buttons)
+        return listing.currentRow() if dialog.exec() else None
+
     def choose_primary(self):
         if not self.window.case or not self.flush():
             return
@@ -299,11 +346,11 @@ class FindingPane(QWidget):
         rows = [row for row in data["regions"].values() if row["region_id"] == region_id and row.get("crop_asset_id")
                 and data["materials"][data["frames"][row["frame_id"]]["material_id"]]["role"] == self.role]
         names = ["Aktuelle Quelle der Vorbereitung", *(self.support_region_text(row) for row in rows)]
-        value, ok = QInputDialog.getItem(self, "Primärer Beleg", "Einzelbild und Regionsversion", names, 0, False)
-        if ok:
+        index = self.choose_evidence("Primärer Beleg", "Einzelbild und Regionsversion", names)
+        if index is not None:
             settings = deepcopy(data["settings"])
             old = (self.context or {}).get("region", {}).get("id")
-            new = rows[names.index(value) - 1]["id"] if value != names[0] else None
+            new = rows[index - 1]["id"] if index else None
             settings.setdefault("primary_evidence", {})[f"{self.role}:{region_id}"] = new
             self.window.case.batch([], action="change_primary_evidence", fields={"settings": settings},
                                    invalidate={"role": self.role, "region_version_id": old} if old and old != new else None)
@@ -318,10 +365,9 @@ class FindingPane(QWidget):
         if rows:
             names = [f"{self.window.frame_title(self.window.case.data['frames'][row['frame_id']])} · Stand {row['revision']}"
                      for row in rows]
-            value, ok = QInputDialog.getItem(self, "Frühere Angaben übernehmen", "Dokumentierter Befund", names, 0, False)
-            if ok:
-                row = rows[names.index(value)]
-                self._copy_from = {**row, "status": "unreviewed", "requested_status": "unreviewed", "confirmed": False}
+            index = self.choose_evidence("Frühere Angaben übernehmen", "Dokumentierter Befund", names)
+            if index is not None:
+                self._copy_from = {**rows[index], "status": "unreviewed", "confirmed": False}
                 self.fill(region_id)
                 self.switched()
 
@@ -382,9 +428,9 @@ class FindingPane(QWidget):
             self.update_special_summary()
             self.switched()
 
-    def switch_history(self):
-        if not self._loading and self.page.region_id():
-            self.fill(self.page.region_id(), historical_id=self.history.currentData())
+    def switch_history(self, current):
+        if current and not self._loading and self.page.region_id():
+            self.fill(self.page.region_id(), historical_id=current.data(Qt.ItemDataRole.UserRole))
 
     def switch_view(self, original):
         self.flush()
@@ -452,10 +498,8 @@ class FindingPane(QWidget):
         answers, drafts = {}, {}
         for question, editor in self._answer_fields:
             kind = question["type"]
-            if kind == "single":
-                value = editor.currentData()
-            elif kind == "multiple":
-                value = [key for key, check in editor.boxes if check.isChecked()]
+            if kind in ("single", "multiple"):
+                value = editor.value()
             elif kind == "number":
                 value = None
                 if editor.text():
@@ -467,7 +511,7 @@ class FindingPane(QWidget):
                         editor.setToolTip(T["numeric_error"])
             else:
                 value = editor.toPlainText()
-            if value is not None:
+            if value not in (None, [], ""):
                 answers[question["id"]] = value
         controls = self._general
         region, frame = self.context["region"], self.context["frame"]
@@ -475,11 +519,11 @@ class FindingPane(QWidget):
         asset_id = region.get("crop_asset_id") if original else region.get("display_asset_id") or region.get("crop_asset_id")
         current = self.record or {}
         features = {}
-        for key, (status, assess, presence, free, restrictions) in self._feature_fields.items():
-            detail = {"status": status.currentData(), "assessability": assess.currentData(),
-                      "presence": presence.currentData(), "description": free.toPlainText() if free else answers.get(key, ""),
+        for key, (assess, presence, free, restrictions) in self._feature_fields.items():
+            detail = {"status": "recorded", "assessability": assess.value(),
+                      "presence": presence.value(), "description": free.toPlainText() if free else answers.get(key, ""),
                       "limitations": restrictions.text(), "frame_id": frame["id"], "region_version_id": region["id"]}
-            if (detail["status"] != "open" or detail["assessability"] != "unchecked" or detail["presence"] != "unknown"
+            if (key in answers or detail["assessability"] != "unchecked" or detail["presence"] != "unknown"
                     or detail["description"] or detail["limitations"]):
                 features[key] = detail
         regions = self.window.case.data["regions"]
@@ -487,34 +531,32 @@ class FindingPane(QWidget):
         updated = dict(current, id=current.get("id") or new_id(), session_id=self.window.active_session()["id"],
                        role=self.role, region_id=region["region_id"], region_version_id=region["id"],
                        frame_id=frame["id"], answers=answers, features=features, special_features=self._special, numeric_drafts=drafts,
-                       visibility=controls["visibility"].currentData(), visibility_reason=controls["visibility_reason"].text(),
-                       assessability=controls["assessability"].currentData(), status=controls["work_status"].currentData(),
+                       visibility=controls["visibility"].value(), assessability=controls["assessability"].value(),
+                       status="review_required" if current.get("status") == "review_required" else "unreviewed",
                        observations=controls["observations"].toPlainText(), limitations=controls["limitations"].toPlainText(),
                        confirmed=controls["confirmed"].isChecked(), supporting_frame_ids=supporting_frames,
                        supporting_region_ids=self._support_regions, supporting_standalone_frame_ids=self._support_frames,
                        view={"original": original, "asset_id": asset_id,
                              "adjustments": {} if original else region.get("adjustments", {}),
                              "transform": region.get("crop_transform" if original else "display_transform")})
-        if updated["status"] == "reviewed":
+        updated.pop("requested_status", None)
+        if updated["confirmed"]:
             relevant = (updated["visibility"] in {"visible", "partial"}
                         and updated["assessability"] in {"assessable", "limited"})
-            documented = relevant or (updated["visibility"] != "unchecked" and updated["assessability"] != "unchecked"
-                                      and bool(updated["visibility_reason"] or updated["limitations"] or updated["observations"]))
-            answered = all(not question["required"] or answers.get(question["id"]) not in (None, [], "")
-                           for question, _ in self._answer_fields)
-            if not (updated["confirmed"] and documented and (not relevant or answered) and not drafts):
-                updated["status"] = "unreviewed"
-                updated["requested_status"] = "reviewed"
-                self.window.message(T["finding_incomplete"])
+            documented = updated["visibility"] != "unchecked" and updated["assessability"] != "unchecked"
+            answered = all(not question["required"] or question["id"] in answers for question, _ in self._answer_fields)
+            if documented and (not relevant or answered) and not drafts:
+                updated["status"] = "reviewed"
+                for feature in features.values():
+                    feature["status"] = "reviewed"
             else:
-                updated.pop("requested_status", None)
-        else:
-            updated.pop("requested_status", None)
-        try:
-            self.record = self.window.case.put("findings", updated, "save_finding")
-        except (OSError, ValueError, RuntimeError) as error:
-            self.window.save_error(error)
-            return False
+                self.window.message(T["finding_incomplete"])
+        if current or finding_has_input(updated):
+            try:
+                self.record = self.window.case.put("findings", updated, "save_finding")
+            except (OSError, ValueError, RuntimeError) as error:
+                self.window.save_error(error)
+                return False
         self.dirty = False
         self.window.set_save_state("saved")
         self.window.comparison_page.reload_if_current()
@@ -620,6 +662,6 @@ class FindingsPage(QWidget):
         if not session:
             self.progress.clear()
             return
-        reviewed = {(row["role"], row["region_id"]) for row in self.window.case.data["findings"].values()
-                    if row["session_id"] == session["id"] and row["status"] == "reviewed"}
-        self.progress.setText(f"{len(reviewed)} von {2 * self.regions.count()} Regionsbefunden geprüft")
+        recorded = {(row["role"], row["region_id"]) for row in self.window.case.data["findings"].values()
+                    if row["session_id"] == session["id"] and row["status"] != "review_required" and finding_has_input(row)}
+        self.progress.setText(f"{len(recorded)} von {2 * self.regions.count()} Regionsbefunden erfasst")

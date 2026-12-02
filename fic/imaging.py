@@ -15,6 +15,7 @@ from PIL import Image, ImageCms, UnidentifiedImageError
 
 MAX_PIXELS = 32_000_000
 MAX_IMAGE_FILE_BYTES = 256_000_000
+ROTATION_SUPERSAMPLING = 4
 DEFAULT_ADJUSTMENTS = {
     "brightness": 0, "contrast": 0, "gamma": 1.0, "grayscale": False,
     "rotation": 0, "mirror": False,
@@ -312,17 +313,52 @@ def render_pixels(pixels: np.ndarray, adjustments: dict, rect=None, *, categoric
             pixels = np.dstack((pixels, alpha))
     if not oriented and not options["mirror"] and not options["rotation"]:
         return pixels
+    origin = np.array([x0, y0])
+    # A quarter turn or an axis-aligned crop has no diagonal sampling edges.
+    if not categorical and min(abs(matrix[0, 0]), abs(matrix[0, 1])) > 1e-8:
+        return _render_supersampled(pixels, matrix, size, origin, rect if oriented else None)
+    return _warp(pixels, matrix, size, origin, rect if oriented else None)
+
+
+def _warp(pixels, matrix, size, origin, quad):
     # OpenCV treats index 0 as a sampling centre. The public affine uses
     # pixel edges, so add the cropped origin and convert both centres.
-    matrix[:, 2] += matrix[:, :2] @ (np.array([x0, y0]) + 0.5) - 0.5
-    result = cv2.warpAffine(pixels, matrix, size, flags=cv2.INTER_NEAREST)
-    if oriented:
-        # Only source centres inside the selected rectangle belong to a crop.
-        quad = np.asarray(rect)
-        transformed = quad @ matrix[:, :2].T + matrix[:, 2] + matrix[:, :2] @ (-np.ones(2) / 2)
+    centres = matrix.copy()
+    centres[:, 2] += matrix[:, :2] @ (origin + 0.5) - 0.5
+    result = cv2.warpAffine(pixels, centres, size, flags=cv2.INTER_NEAREST)
+    if quad is not None:
+        transformed = np.asarray(quad) @ matrix[:, :2].T + matrix[:, 2] - 0.5
         mask = np.zeros(result.shape[:2], dtype=np.uint8)
         cv2.fillConvexPoly(mask, np.rint(transformed * 256).astype(np.int32), 1, shift=8)
         result[mask == 0] = 0
+    return result
+
+
+def _render_supersampled(pixels, matrix, size, origin, quad):
+    width, height = size
+    factor = ROTATION_SUPERSAMPLING
+    result = np.empty((height, width, *pixels.shape[2:]), dtype=pixels.dtype)
+    # Sampling the source by nearest neighbour on the 4× canvas is equivalent
+    # to replicating each source pixel before rotating. Tile the canvas so its
+    # temporary raster stays bounded even for full-size photographs.
+    for top in range(0, height, 128):
+        rows = min(128, height - top)
+        for left in range(0, width, 512):
+            columns = min(512, width - left)
+            tile_matrix = matrix * factor
+            tile_matrix[:, 2] -= np.array([left, top]) * factor
+            tile = _warp(pixels, tile_matrix, (columns * factor, rows * factor), origin, quad)
+            if tile.ndim == 3 and tile.shape[2] == 4:
+                # Average in premultiplied form to avoid a dark rim at transparent edges.
+                weighted = tile.astype(np.float32)
+                weighted[:, :, :3] *= weighted[:, :, 3:4]
+                sampled = cv2.resize(weighted, (columns, rows), interpolation=cv2.INTER_AREA)
+                rgb, alpha = sampled[:, :, :3], sampled[:, :, 3:4]
+                np.divide(rgb, alpha, out=rgb, where=alpha > 0)
+                tile_result = np.clip(np.rint(sampled), 0, np.iinfo(pixels.dtype).max).astype(pixels.dtype)
+            else:
+                tile_result = cv2.resize(tile, (columns, rows), interpolation=cv2.INTER_AREA)
+            result[top:top + rows, left:left + columns] = tile_result
     return result
 
 

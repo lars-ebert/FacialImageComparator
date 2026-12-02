@@ -186,18 +186,20 @@ def test_nearest_rotation_zoom_and_oriented_crop(qtbot):
     cells = np.indices((30, 30)).sum(axis=0) % 2
     raster = np.where(cells, 220, 70).astype(np.uint8)
     rotated = render_pixels(raster, {"rotation": 31})
-    assert set(np.unique(rotated)) <= {0, 70, 220}
+    assert set(np.unique(rotated)) - {0, 70, 220}
+    categories = render_pixels(raster, {"rotation": 31}, categorical=True)
+    assert set(np.unique(categories)) <= {0, 70, 220}
     quad = [[12, 6], [24, 15], [15, 27], [3, 18]]
     crop = render_pixels(raster, {}, quad)
     assert crop.shape == (15, 15)
-    assert set(np.unique(crop)) <= {0, 70, 220}
+    assert set(np.unique(crop)) - {0, 70, 220}
     affine = np.asarray(view_affine(30, 30, {}, quad)).reshape(2, 3)
     assert np.allclose(affine @ [*quad[1], 1], [15, 0])
     view = ImageView()
     qtbot.addWidget(view)
     view.resize(210, 190)
     view.show()
-    image = QImage(rotated.data, rotated.shape[1], rotated.shape[0], rotated.strides[0],
+    image = QImage(raster.data, raster.shape[1], raster.shape[0], raster.strides[0],
                    QImage.Format.Format_Grayscale8).copy()
     view.set_picture(image)
     view.actual()

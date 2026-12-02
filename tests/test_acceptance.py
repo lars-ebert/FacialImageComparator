@@ -3,12 +3,13 @@ from pathlib import Path
 from threading import Event
 
 import pytest
-from PySide6.QtCore import QPoint, Qt, QTimer
-from PySide6.QtWidgets import QApplication, QComboBox, QDialogButtonBox, QLineEdit
+from PySide6.QtCore import QPoint, QPointF, Qt, QTimer
+from PySide6.QtWidgets import QApplication, QDialogButtonBox, QLineEdit
 
 from fic.gui import MainWindow, localize
 from fic.reporting import report_is_current, verify_package
 from fic.store import history_index, sha256_file
+from fic.ui_findings import ChoiceButtons
 from fic.ui_history import HistoryDialog
 from fic.ui_material import active_region, region_identity
 from test_gui_workflow import idle, qt_environment, select
@@ -50,6 +51,14 @@ def test_full_case_with_real_models_and_history(qapp, qtbot, tmp_path):
         assert frame["view"]["rotation"] == pane.sliders["rotation"].value()
     assert window.alignment_status.text() == "Massstab Auge–Kinn"
     trace, reference = window.panes.values()
+    assert not trace.viewer.alignment_lines()
+    qtbot.mouseClick(window.guides_toggle, Qt.MouseButton.LeftButton)
+    for pane in (trace, reference):
+        lines = pane.viewer.alignment_lines()
+        assert len(lines) == 2 and all(a.y() == b.y() for a, b in lines)
+        eyes = [pane.viewer._transform.map(QPointF(*eye)).y()
+                for eye in window.case.data["faces"][pane.face_id]["alignment"]["eyes"]]
+        assert lines[0][0].y() < min(eyes) <= max(eyes) < lines[1][0].y()
     window.synchronizers[0].setChecked(True)
     assert window.synchronizers[1].isChecked()
     trace.viewer.apply_bookmark({"x": 0.16, "y": 0.22, "zoom": 94})
@@ -84,14 +93,13 @@ def test_full_case_with_real_models_and_history(qapp, qtbot, tmp_path):
         row = next(i for i in range(listing.count()) if listing.item(i).data(Qt.ItemDataRole.UserRole) == region_id)
         listing.setCurrentRow(row)
         for role, pane in window.findings_page.panes.items():
-            for field, value in (("visibility", "visible"), ("assessability", "assessable"), ("work_status", "reviewed")):
+            for field, value in (("visibility", "visible"), ("assessability", "assessable")):
                 select(pane._general[field], value)
             pane._general["confirmed"].setChecked(True)
             key = "palpebral_fissure" if region_id == "eye_left" else "dorsum"
-            combo = pane.findChild(QComboBox, role + "_question_" + key)
+            combo = pane.findChild(ChoiceButtons, role + "_question_" + key)
             select(combo, ("rising" if role == "trace" else "level") if region_id == "eye_left" else "straight")
             pane._general["observations"].setPlainText(f"Testbefund {role} · {region_id}")
-            select(pane._feature_fields[key][0], "reviewed")
             assert pane.flush()
     window.tabs.setCurrentIndex(2)
     table = window.comparison_page.table
@@ -121,6 +129,7 @@ def test_full_case_with_real_models_and_history(qapp, qtbot, tmp_path):
     assert window.open_case_at(root)
     idle(window, qtbot)
     assert window.windowTitle() == "QA C"
+    assert window.guides_toggle.isChecked()
     original = window.case.snapshot()
     history = HistoryDialog(window)
     history.show()

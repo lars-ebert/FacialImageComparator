@@ -4,12 +4,13 @@ import multiprocessing
 import struct
 
 import av
+import cv2
 import numpy as np
 from PIL import Image
 import pytest
 
 from fic.imaging import (
-    decode_image, encode_png, orient_pixels, orientation_affine, polygon_mask, read_pixels, render_png, view_affine,
+    decode_image, encode_png, orient_pixels, orientation_affine, polygon_mask, read_pixels, render_pixels, render_png, view_affine,
 )
 from fic.inference import analyse, locate
 from fic.video import decode, probe
@@ -83,6 +84,32 @@ def test_polygons_and_mask_rotation_are_categorical():
     assert mask[8, 9] == 1 and mask[1, 18] == 0
     rotated = read_pixels(render_png(png, {"rotation": 16, "brightness": 50}, categorical=True))
     assert set(np.unique(rotated)) == {0, 1}
+
+
+def test_rotation_matches_a_fourfold_canvas_and_samples_transparent_edges():
+    source = np.zeros((168, 600), np.uint8)
+    source[18:138, 90:540] = 224
+    options = {"rotation": 23}
+    output = render_pixels(source, options)
+    height, width = output.shape
+    assert height > 128 and width > 512
+    # Reproduce the sampling with a literal fourfold copy for comparison.
+    affine = np.array(view_affine(source.shape[1], source.shape[0], options)).reshape(2, 3)
+    affine[:, 2] = 4 * affine[:, 2] + affine[:, :2] @ [0.5, 0.5] - 0.5
+    canvas = cv2.resize(source, None, fx=4, fy=4, interpolation=cv2.INTER_NEAREST)
+    canvas = cv2.warpAffine(canvas, affine, (4 * width, 4 * height), flags=cv2.INTER_NEAREST)
+    reference = cv2.resize(canvas, (width, height), interpolation=cv2.INTER_AREA)
+    difference = np.abs(output.astype(int) - reference)
+    assert np.count_nonzero(difference) < 0.001 * output.size
+    assert difference.max() <= 14  # rounding on an exact source pixel edge can move one of 16 samples
+    assert np.any((output > 0) & (output < 224))
+
+    transparent = np.empty((12, 20, 4), np.uint16)
+    transparent[:] = (12000, 24000, 36000, 65535)
+    sampled = render_pixels(transparent, options)
+    edges = (sampled[..., 3] > 0) & (sampled[..., 3] < 65535)
+    assert np.any(edges)
+    assert np.all(sampled[edges, :3] == [12000, 24000, 36000])
 
 
 def test_missing_models_leave_manual_face_and_region_available(tmp_path):
