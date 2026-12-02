@@ -101,7 +101,9 @@ def test_real_models_and_coordinate_mapping(model_inputs, tmp_path):
     assert sha256_file(root / ear_mask["path"]) == ear_mask["sha256"]
     assert np.array_equal(read_pixels(root / ear_mask["path"]), np.where(mask == 7, 7, 0))
     assert np.array_equal(read_pixels(root / assets[ear["original_mask_asset_id"]]["path"]), original_mask)
-    assert read_pixels(root / assets[ear["crop_asset_id"]]["path"]).shape[:2] == (bottom - top, right - left)
+    crop = assets[ear["crop_asset_id"]]
+    assert crop["parameters"]["sampling_factor"] == 4
+    assert read_pixels(root / crop["path"]).shape[:2] == (4 * (bottom - top), 4 * (right - left))
 
     image = read_pixels(path)
     double = tmp_path / "Zwei Gesichter.png"

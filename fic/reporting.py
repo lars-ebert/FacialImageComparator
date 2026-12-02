@@ -95,7 +95,7 @@ class PackageDocument(BaseModel):
 
 
 def _json_bytes(value) -> bytes:
-    return (json.dumps(value, ensure_ascii=False, allow_nan=False, indent=2) + "\n").encode("utf-8")
+    return (json.dumps(value, ensure_ascii=False, allow_nan=False, sort_keys=True, indent=2) + "\n").encode("utf-8")
 
 
 def _reject_dupes(pairs):
@@ -656,11 +656,22 @@ def _prepare_export(root, snapshot, staging, include_original_videos, pdf):
         except OSError as exc:
             raise PackageError(f"Eine gespeicherte Datei konnte nicht gelesen werden ({entry['path']}).") from exc
         entries.append(entry)
+    audit = "\n".join(json.dumps(event, ensure_ascii=False, allow_nan=False, sort_keys=True) for event in frozen["events"])
+    if audit:
+        audit += "\n"
+    template = Path(__file__).parent / "resources" / "report.de_CH.json"
+    entries.extend([
+        _write_file(staging, EVENTS_FILE, audit.encode("utf-8"), "application/x-ndjson", "audit"),
+        _write_file(staging, CATALOG_FILE, _json_bytes(frozen["catalog"]), "application/json", "configuration"),
+        _write_file(staging, SETTINGS_FILE, _json_bytes(frozen["settings"]), "application/json", "configuration"),
+        _write_file(staging, TEMPLATE_FILE, template.read_bytes(), "application/json", "configuration"),
+    ])
     if pdf:
         report = next(
             (record for record in reversed(list(frozen["reports"].values()))
              if report_is_current(record, frozen) and record["template_version"] == REPORT_TEMPLATE_VERSION
-             and record["status"] != "superseded" and not omissions),
+             and record["status"] != "superseded"
+             and record.get("attachment_digest") == _attachment_digest(entries, record["asset_id"])),
             None,
         )
         if report:
@@ -668,7 +679,7 @@ def _prepare_export(root, snapshot, staging, include_original_videos, pdf):
             shutil.copyfile(staging / asset["path"], staging / PDF_FILE)
             entries.append(_entry(PDF_FILE, asset["sha256"], asset["size"], "application/pdf", "report"))
         else:
-            fresh = generate_pdf(staging, frozen, staging / PDF_FILE)
+            fresh = generate_pdf(staging, frozen, staging / PDF_FILE, attachments=entries)
             asset_id = uuid4().hex
             relative = f"berichte/{fresh['id']}.pdf"
             destination = staging / relative
@@ -681,19 +692,10 @@ def _prepare_export(root, snapshot, staging, include_original_videos, pdf):
             frozen["reports"][fresh["id"]] = {
                 "id": fresh["id"], "asset_id": asset_id, "case_revision": fresh["case_revision"],
                 "created_at": fresh["created_at"], "template_version": fresh["template_version"], "status": fresh["status"],
+                "attachment_digest": _attachment_digest(entries),
             }
             entries.append(_asset_entry(asset))
             entries.append(_entry(PDF_FILE, fresh["sha256"], fresh["size"], "application/pdf", "report"))
-    audit = "\n".join(json.dumps(event, ensure_ascii=False, allow_nan=False) for event in frozen["events"])
-    if audit:
-        audit += "\n"
-    template = Path(__file__).parent / "resources" / "report.de_CH.json"
-    entries.extend([
-        _write_file(staging, EVENTS_FILE, audit.encode("utf-8"), "application/x-ndjson", "audit"),
-        _write_file(staging, CATALOG_FILE, _json_bytes(frozen["catalog"]), "application/json", "configuration"),
-        _write_file(staging, SETTINGS_FILE, _json_bytes(frozen["settings"]), "application/json", "configuration"),
-        _write_file(staging, TEMPLATE_FILE, template.read_bytes(), "application/json", "configuration"),
-    ])
     document = {
         "schema_version": SCHEMA_VERSION, "locale": "de_CH",
         "created_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
@@ -713,6 +715,12 @@ def _prepare_export(root, snapshot, staging, include_original_videos, pdf):
         or sum(entry["size"] for entry in entries) + len(checksum_bytes) > MAX_ARCHIVE_BYTES
     ):
         raise PackageError("Der Untersuchungsstand überschreitet die zulässige Paketgrösse.")
+
+
+def _attachment_digest(entries, report_asset_id=None):
+    inventory = sorted((entry["path"], entry["sha256"]) for entry in entries
+                       if report_asset_id is None or entry.get("asset_id") != report_asset_id)
+    return sha256(_json_bytes(inventory)).hexdigest()
 
 
 def export_data(root: Path, snapshot: dict, target_dir: Path, *, include_original_videos: bool = True) -> Path:

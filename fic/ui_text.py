@@ -32,7 +32,7 @@ T = {
     "all_media": "Bilder und Videos (*)", "packages": "Untersuchungspakete (*.zip)",
     "pdf_file": "PDF-Berichte (*.pdf)", "all_files": "Alle Dateien (*)",
     "fit": "An Fenster anpassen", "actual": "Originalpixel 1:1",
-    "brightness": "Helligkeit", "contrast": "Kontrast", "gamma": "Gamma",
+    "brightness": "Helligkeit", "contrast": "Kontrast", "gamma": "Gamma", "saturation": "Sättigung",
     "grayscale": "Graustufen", "rotation": "Drehung", "mirror": "Ansicht spiegeln",
     "reset": "Zurücksetzen", "original": "Original anzeigen",
     "edited": "Bearbeitete Ansicht", "save_view": "Bearbeitungsfassung übernehmen",

@@ -1,17 +1,16 @@
 {
-  "version": "1.1.0",
+  "version": "2.0.0",
   "locale": "de_CH",
   "chapters": [
-    "Auftrag und Fragestellung",
-    "Untersuchungsmaterial",
-    "Methoden und eingesetzte Software",
-    "Bildvorbereitung und Beurteilbarkeit",
-    "Befunde",
-    "Merkmalsvergleich und Bewertung",
-    "Schlussfolgerung",
-    "Einschränkungen der Aussagekraft",
-    "Unabhängige Überprüfung",
-    "Technischer Anhang"
+    "Fall- und Dateiinformationen",
+    "Referenzbild und Bildvorbereitung",
+    "Spurenbild und Bildvorbereitung",
+    "Verwendete Ausschnitte des Referenzbilds",
+    "Verwendete Ausschnitte des Spurenbilds",
+    "Befunde und Merkmalsvergleich",
+    "Endergebnis und Schlussfolgerung",
+    "Dateiverzeichnis und Prüfsummen",
+    "Software und technische Nachvollziehbarkeit"
   ],
   "labels": {
     "number": "Fallnummer",
@@ -91,6 +90,7 @@
     "coordinate_system": "Basiskoordinaten. Ursprung links oben, x nach rechts und y nach unten. Rechteckgrenzen sind Pixelkanten, die rechte und die untere Kante sind ausgeschlossen.",
     "brightness": "Helligkeit",
     "contrast": "Kontrast",
+    "saturation": "Sättigung",
     "gamma": "Gamma",
     "grayscale": "Graustufen",
     "rotation": "Drehung",

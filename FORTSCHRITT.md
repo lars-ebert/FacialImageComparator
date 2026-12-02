@@ -1,5 +1,12 @@
 # Fortschritt
 
+## Version 0.3.0 · 02.12.2026
+
+- Die Bildansichten projizieren das Basisraster direkt auf die physischen Bildschirmpixel. Vergleiche mit unabhängig berechneten Polygonschnittflächen prüften schräge Drehung, Spiegelung und die Zellübergänge bei Vergrösserung. Die Darstellung wurde mit 125 Prozent Windows-Skalierung geprüft.
+- Neue Ausschnitte werden verlustfrei per Nächster Nachbar auf einem höher aufgelösten PNG-Raster gespeichert. Der Test prüfte die 16-Bit-Werte, die Koordinatenabbildung und den vierfachen Rasterfaktor. Die Sättigung wird als zusätzlicher Bearbeitungsparameter gespeichert.
+- Berichtsvorlage 2.0 beginnt mit den sieben vorgesehenen Seiten vor Dateiverzeichnis und Softwarebeschreibung, vorbehaltlich nötiger Folgeblätter. Alle zwölf gerenderten Seiten eines ZIP-Berichts mit echter Modellverarbeitung wurden visuell kontrolliert. Eine zusätzliche synthetische Probe füllte alle neun Ausschnittplätze. Der automatisierte Pakettest prüft die Dateihashes im PDF gegen das Prüfsummenmanifest.
+- Je 53 Tests bestanden auf Windows und Ubuntu unter WSL2. Ubuntu lief ohne Netzwerkzugang. Im visuell geprüften Beispiel stimmten 57 im PDF aufgeführte Dateinamen und Hashwerte mit dem Paketmanifest überein. Ein separater Prüflauf bestätigte den Start des Windows-Builds mit diesem Testfall.
+
 ## Version 0.2.3 · 02.12.2026
 
 - Schräge Drehungen verwenden vierfache Abtastung in beiden Achsen mit flächengewichteter Ausgabe. Die Prüfung verglich das kachelweise Ergebnis mit einer vollständig vervierfachten Rotationsfläche und kontrollierte transparente 16-Bit-Kanten, kategoriale Masken und die 1:1-Ansicht.

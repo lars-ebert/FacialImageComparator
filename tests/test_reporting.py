@@ -51,14 +51,23 @@ def test_snapshot_report_remains_consistent_on_subsequent_edits(demo, tmp_path, 
     assert "Schlussfolgerung" in text
     assert "Spurenmaterial" in text and "Referenzmaterial" in text
     for index, chapter in enumerate(TEMPLATE["chapters"], 1):
-        if index != 9:
-            assert chapter in " ".join(text.split())
+        assert chapter in " ".join(text.split())
+    document = QPdfDocument()
+    assert document.load(str(report_path)) == QPdfDocument.Error.None_
+    try:
+        for index, title in enumerate(TEMPLATE["chapters"]):
+            assert title in " ".join(document.getAllText(index).text().split())
+        assert "Sättigung" in document.getAllText(1).text()
+        assert "Sättigung" in document.getAllText(2).text()
+        assert "Lokale Modellverarbeitung" in _pdf_text(report_path)
+    finally:
+        document.close()
     overdue = tmp_path / "überholt.pdf"
     assert generate_pdf(demo.root, frozen, overdue, outdated=True)["status"] == "superseded"
     assert "Überholter Berichtsstand" in _pdf_text(overdue)
 
 
-def test_json_and_archive_restore_same_case_and_report(demo, tmp_path):
+def test_json_and_archive_restore_same_case_and_report(demo, tmp_path, qapp):
     frozen = demo.snapshot()
     data_path = export_data(demo.root, frozen, tmp_path / "Datenaustausch Käse")
     data = json.loads(data_path.read_text(encoding="utf-8"))
@@ -90,6 +99,12 @@ def test_json_and_archive_restore_same_case_and_report(demo, tmp_path):
         restored_asset = restored.data["assets"][saved_report["asset_id"]]
         with ZipFile(complete) as archive:
             assert archive.read("bericht.pdf") == (target / restored_asset["path"]).read_bytes()
+            declared = {entry["path"]: entry["sha256"]
+                        for entry in json.loads(archive.read("pruefsummen.json"))["files"]}
+            report_text = "".join(_pdf_text(target / restored_asset["path"]).split())
+            for name in ("bearbeitungsprotokoll.jsonl", "konfiguration/berichtsvorlage.json"):
+                assert name in report_text and declared[name] in report_text
+            assert "Siehepruefsummen.json" in report_text
         second = export_package(restored.root, restored.snapshot(), tmp_path / "erneut.zip")
         assert verify_package(second) == checked
     finally:
@@ -158,7 +173,7 @@ def test_long_reviewed_report_keeps_text_and_section_nine(demo, tmp_path, qapp):
     report = tmp_path / "langer Bericht.pdf"
     generate_pdf(demo.root, demo.snapshot(), report)
     text = " ".join(_pdf_text(report).split())
-    assert "9. Unabhängige Überprüfung" in text
+    assert "Unabhängige Überprüfung" in text
     assert "Abschliessender Vermerk zur Überprüfung." in text
     assert "Ende der Erklärung." in text
 

@@ -17,7 +17,7 @@ MAX_PIXELS = 32_000_000
 MAX_IMAGE_FILE_BYTES = 256_000_000
 ROTATION_SUPERSAMPLING = 4
 DEFAULT_ADJUSTMENTS = {
-    "brightness": 0, "contrast": 0, "gamma": 1.0, "grayscale": False,
+    "brightness": 0, "contrast": 0, "gamma": 1.0, "saturation": 0, "grayscale": False,
     "rotation": 0, "mirror": False,
 }
 
@@ -272,7 +272,7 @@ def _transformed_rectangle(w, h, options):
 
 def _options(adjustments: dict) -> dict:
     options = DEFAULT_ADJUSTMENTS | adjustments
-    for key, low, high in [("brightness", -100, 100), ("contrast", -100, 100),
+    for key, low, high in [("brightness", -100, 100), ("contrast", -100, 100), ("saturation", -100, 100),
                            ("gamma", 0.2, 5), ("rotation", -180, 180)]:
         if not low <= float(options[key]) <= high:
             raise ValueError("Ein Bildreglerwert liegt ausserhalb des unterstützten Bereichs.")
@@ -285,6 +285,34 @@ def view_affine(width: int, height: int, adjustments: dict, rect=None) -> tuple[
     return tuple(map(float, matrix.flat))
 
 
+def _tone_pixels(pixels, options):
+    brightness, contrast, gamma, saturation = (options[key] for key in ("brightness", "contrast", "gamma", "saturation"))
+    if not options["grayscale"] and (brightness, contrast, gamma, saturation) == (0, 0, 1, 0):
+        return pixels
+    alpha = None
+    if pixels.ndim == 3 and pixels.shape[2] == 4:
+        alpha = pixels[:, :, 3]
+        pixels = pixels[:, :, :3]
+    if options["grayscale"] and pixels.ndim == 3:
+        pixels = cv2.cvtColor(pixels, cv2.COLOR_BGR2GRAY)
+    if (brightness, contrast, gamma) != (0, 0, 1):
+        largest = np.iinfo(pixels.dtype).max
+        tone = np.arange(largest + 1, dtype=np.float64) / largest + brightness / 100
+        tone = (tone - 0.5) * (1 + contrast / 100) + 0.5
+        tone = np.clip(tone, 0, 1) ** (1 / gamma)
+        pixels = np.rint(tone * largest).astype(pixels.dtype)[pixels]
+    if saturation and pixels.ndim == 3:
+        grey = cv2.cvtColor(pixels, cv2.COLOR_BGR2GRAY)
+        grey = cv2.cvtColor(grey, cv2.COLOR_GRAY2BGR)
+        multiplier = 1 + saturation / 100
+        pixels = cv2.addWeighted(pixels, multiplier, grey, 1 - multiplier, 0)
+    if alpha is not None:
+        if pixels.ndim == 2:
+            pixels = cv2.cvtColor(pixels, cv2.COLOR_GRAY2BGR)
+        pixels = np.dstack((pixels, alpha))
+    return pixels
+
+
 def render_pixels(pixels: np.ndarray, adjustments: dict, rect=None, *, categorical=False) -> np.ndarray:
     """Crop, tone-map, mirror and rotate a base raster without modifying it."""
     options = _options(adjustments)
@@ -294,23 +322,7 @@ def render_pixels(pixels: np.ndarray, adjustments: dict, rect=None, *, categoric
     x0, y0, x1, y1 = bounded_rect(rect, width, height) if rect is not None and not oriented else (0, 0, width, height)
     pixels = pixels[y0:y1, x0:x1]
     if not categorical:
-        alpha = None
-        if pixels.ndim == 3 and pixels.shape[2] == 4:
-            alpha = pixels[:, :, 3]
-            pixels = pixels[:, :, :3]
-        if options["grayscale"] and pixels.ndim == 3:
-            pixels = cv2.cvtColor(pixels, cv2.COLOR_BGR2GRAY)
-        if (options["brightness"], options["contrast"], options["gamma"]) != (0, 0, 1):
-            largest = np.iinfo(pixels.dtype).max
-            tone = np.arange(largest + 1, dtype=np.float64) / largest
-            tone += options["brightness"] / 100
-            tone = (tone - 0.5) * (1 + options["contrast"] / 100) + 0.5
-            tone = np.clip(tone, 0, 1) ** (1 / options["gamma"])
-            pixels = np.rint(tone * largest).astype(pixels.dtype)[pixels]
-        if alpha is not None:
-            if pixels.ndim == 2:
-                pixels = cv2.cvtColor(pixels, cv2.COLOR_GRAY2BGR)
-            pixels = np.dstack((pixels, alpha))
+        pixels = _tone_pixels(pixels, options)
     if not oriented and not options["mirror"] and not options["rotation"]:
         return pixels
     origin = np.array([x0, y0])

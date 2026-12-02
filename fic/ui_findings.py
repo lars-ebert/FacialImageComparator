@@ -1,7 +1,6 @@
 """Unabhängig gebundene Befunde und kataloggesteuerte Merkmalsbeschreibung."""
 
 from PySide6.QtCore import QSignalBlocker, Qt, QTimer, Signal
-from PySide6.QtGui import QImage
 from PySide6.QtWidgets import (
     QButtonGroup, QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFormLayout, QGridLayout, QHBoxLayout,
     QLineEdit, QListWidget, QListWidgetItem, QMenu, QPlainTextEdit, QPushButton, QScrollArea, QSplitter,
@@ -11,14 +10,10 @@ from PySide6.QtWidgets import (
 from .imaging import view_affine
 from .store import new_id
 from .terms import TERMS, format_number, label, parse_number
-from .ui_material import ROLES, active_region
+from .ui_material import ROLES, active_region, load_region_picture
 from .ui_prepare import bar, button, field_label
 from .ui_text import T
 from .ui_view import ImageView
-
-
-def image_from_path(path):
-    return QImage.fromData(path.read_bytes()) if path else None
 
 
 def combo(group, default=None):
@@ -219,7 +214,8 @@ class FindingPane(QWidget):
             view = region.get("crop_transform" if requested_original else "display_transform")
             affine = view or view_affine(frame["width"], frame["height"], {} if requested_original else
                                          region.get("adjustments", {}), region.get("quad") or region.get("rect"))
-            self.window.run_job(image_from_path, (path,), key=("observed", self.role),
+            source = self.window.path(frame["asset_id"])
+            self.window.run_job(load_region_picture, (source, region, requested_original, path), key=("observed", self.role),
                                 done=lambda image: self.picture.set_picture(image, affine, (frame["width"], frame["height"]))
                                 if request == self._serial else None)
         else:

@@ -7,6 +7,7 @@ from collections import OrderedDict
 from functools import lru_cache, partial
 from hashlib import sha256
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from threading import Lock
 
 import numpy as np
@@ -18,6 +19,7 @@ from PySide6.QtWidgets import QInputDialog
 
 from . import imaging, inference, video
 from .alignment import eye_angle, model_points
+from .projection import crop_scale, prepare_projection, region_adjustments, write_crop_png
 from .store import json_bytes, new_id, sha256_file, write_asset
 from .terms import format_number, label
 from .ui_text import T
@@ -108,8 +110,7 @@ def write_json_asset(root, path, value, **metadata):
 
 
 def render_scene(source, adjustments, mask, landmarks):
-    pixels = imaging.render_pixels(read_preview(source), adjustments)
-    picture = QImage.fromData(imaging.encode_png(pixels))
+    picture = prepare_projection(read_preview(source), adjustments)
     overlay = None
     if mask:
         with Image.open(mask) as image:
@@ -131,7 +132,26 @@ def render_scene(source, adjustments, mask, landmarks):
 
 
 def render_crop_picture(source, adjustments, geometry):
-    return QImage.fromData(imaging.encode_png(imaging.render_pixels(read_preview(source), adjustments, geometry)))
+    return prepare_projection(read_preview(source), adjustments, geometry)
+
+
+def load_region_picture(source, region, original, fallback):
+    geometry = region.get("quad") or region.get("rect")
+    if source and geometry and source.is_file():
+        return render_crop_picture(source, region_adjustments(region, original), geometry)
+    return QImage.fromData(fallback.read_bytes()) if fallback else None
+
+
+def crop_asset(root, relative, projection, geometry, adjustments, **parent):
+    factor = crop_scale(projection)
+    parameters = {"geometry": geometry, "adjustments": adjustments, "sampling_factor": factor,
+                  "interpolation": "nearest", "logical_size": list(projection.size),
+                  "base_to_png": [float(value * factor) for value in projection.affine],
+                  "width": projection.size[0] * factor, "height": projection.size[1] * factor}
+    with TemporaryDirectory(prefix="fic-ausschnitt-") as folder:
+        staging = Path(folder) / "ausschnitt.png"
+        write_crop_png(staging, projection, factor)
+        return write_asset(root, relative, staging, "image/png", **parent, parameters=parameters)
 
 
 def derive_region(root, source, record, role, *, mask=None, shape=None):
@@ -141,32 +161,25 @@ def derive_region(root, source, record, role, *, mask=None, shape=None):
     rect = record.get("quad") or record.get("rect")
     parent = {"parent_asset_id": record.get("source_asset_id"), "parent_revision": record.get("source_revision"),
               "component": "fic.imaging", "region_version_id": record["id"]}
-    adjusted = dict(record.get("adjustments", {}))
-    if record.get("quad"):
-        adjusted["rotation"] = adjusted.get("rotation", 0) - record.get("quad_rotation", 0)
-        if adjusted["rotation"] > 180 or adjusted["rotation"] < -180:
-            adjusted["rotation"] = (adjusted["rotation"] + 180) % 360 - 180
-        adjusted["mirror"] = adjusted.get("mirror", False) != record.get("quad_mirror", False)
+    adjusted = region_adjustments(record)
     if rect is not None and not record.get("deleted"):
         pixels = read_preview(source)
-        crop_data = imaging.encode_png(imaging.render_pixels(pixels, {}, rect))
-        crop = write_asset(root, prefix + "_ausschnitt.png", crop_data, "image/png", **parent,
-                           parameters={"geometry": rect, "adjustments": {}})
+        raw = prepare_projection(pixels, {}, rect)
+        crop = crop_asset(root, prefix + "_ausschnitt.png", raw, rect, {}, **parent)
         records.append(("assets", crop))
         result["crop_asset_id"] = crop["id"]
         result["display_asset_id"] = crop["id"]
+        edited = raw
         if any(
             adjusted.get(key, default) != default
             for key, default in imaging.DEFAULT_ADJUSTMENTS.items()
         ):
-            png = imaging.encode_png(imaging.render_pixels(pixels, adjusted, rect))
-            asset = write_asset(root, prefix + "_bearbeitet.png", png, "image/png", **parent,
-                                parameters={"geometry": rect, "adjustments": adjusted})
+            edited = prepare_projection(pixels, adjusted, rect)
+            asset = crop_asset(root, prefix + "_bearbeitet.png", edited, rect, adjusted, **parent)
             records.append(("assets", asset))
             result["display_asset_id"] = asset["id"]
-        height, width = pixels.shape[:2]
-        result["crop_transform"] = list(imaging.view_affine(width, height, {}, rect))
-        result["display_transform"] = list(imaging.view_affine(width, height, adjusted, rect))
+        result["crop_transform"] = list(raw.affine)
+        result["display_transform"] = list(edited.affine)
         result["transform_sha256"] = sha256(json_bytes({
             "crop_transform": result["crop_transform"], "display_transform": result["display_transform"],
         })).hexdigest()

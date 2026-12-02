@@ -10,8 +10,8 @@ from PySide6.QtWidgets import (
 from .domain import detailed_comparison_hint, feature_state
 from .store import new_id, now
 from .terms import format_time, label
-from .ui_findings import answer_text, combo, image_from_path, make_text
-from .ui_material import ROLES
+from .ui_findings import answer_text, combo, make_text
+from .ui_material import ROLES, load_region_picture
 from .ui_prepare import bar, button, field_label
 from .ui_text import T
 from .ui_view import ImageView
@@ -233,15 +233,18 @@ class ComparisonPage(QWidget):
             description.setText(T["no_answer"])
             if not finding:
                 continue
-            view_asset = self.window.path(finding.get("view", {}).get("asset_id"))
+            data = self.window.case.data
+            frame = data["frames"].get(finding["frame_id"])
+            region = data["regions"].get(finding["region_version_id"], {})
+            view = finding.get("view", {})
+            view_asset = self.window.path(view.get("asset_id"))
             if view_asset:
                 def show(image, viewer=picture):
                     if self._image_serial == serial:
                         viewer.set_picture(image)
-                self.window.run_job(image_from_path, (view_asset,), key=("compared", role), done=show)
-            data = self.window.case.data
-            frame = data["frames"].get(finding["frame_id"])
-            region = data["regions"].get(finding["region_version_id"], {})
+                source = self.window.path(frame["asset_id"]) if frame else None
+                self.window.run_job(load_region_picture, (source, region, bool(view.get("original")), view_asset),
+                                    key=("compared", role), done=show)
             texts = [self.window.frame_title(frame) if frame else T["no_frame"]]
             if region:
                 texts += [self.window.short_version(region), label("side", region.get("side_assignment"))]

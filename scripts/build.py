@@ -13,6 +13,8 @@ def main():
     version = run_path(root / "fic" / "__init__.py")["__version__"]
     work = root / "build" / system / version
     work.mkdir(parents=True, exist_ok=True)
+    libraries = ("PySide6", "numpy", "opencv-contrib-python", "Pillow", "av", "mediapipe",
+                 "onnxruntime", "pydantic", "reportlab", "tzdata")
     PyInstaller.__main__.run([
         "--name", "Gesichtsbildvergleich",
         "--noconfirm", "--windowed", "--onedir",
@@ -26,6 +28,7 @@ def main():
         "--collect-binaries", "av",
         "--collect-data", "reportlab",
         "--collect-data", "tzdata",
+        *(argument for library in libraries for argument in ("--copy-metadata", library)),
         str(root / "fic" / "__main__.py"),
     ])
 

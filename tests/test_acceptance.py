@@ -1,6 +1,7 @@
 import os
 from pathlib import Path
 from threading import Event
+from zipfile import ZipFile
 
 import pytest
 from PySide6.QtCore import QPoint, QPointF, Qt, QTimer
@@ -158,6 +159,8 @@ def test_full_case_with_real_models_and_history(qapp, qtbot, tmp_path):
         out.mkdir(exist_ok=True, parents=True)
         (out / "A.pdf").write_bytes((tmp_path / "A.pdf").read_bytes())
         (out / "D.pdf").write_bytes(new_report.read_bytes())
+        with ZipFile(archive) as bundle:
+            (out / "paketbericht.pdf").write_bytes(bundle.read("bericht.pdf"))
         window.tabs.setCurrentIndex(0)
         idle(window, qtbot)
         window.grab().save(str(out / "vorbereitung.png"))

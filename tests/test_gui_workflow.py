@@ -96,12 +96,14 @@ def test_vollstaendiger_manueller_qt_arbeitsablauf(qapp, qtbot, tmp_path):
         original_regions[role] = drag_region(window, qtbot, role)
     pane = window.panes["trace"]
     pane.sliders["brightness"].setValue(24)
+    pane.sliders["saturation"].setValue(-35)
     qtbot.wait(100)
     idle(window, qtbot)
     window.commit_view(pane)
     idle(window, qtbot)
     bound = active_region(window.case.data, pane.frame_id, "eye_left", pane.face_id)
     assert bound["adjustments"]["brightness"] == 24
+    assert bound["adjustments"]["saturation"] == -35
     assert bound["display_asset_id"] != bound["crop_asset_id"]
     window.tabs.setCurrentIndex(1)
     listing = window.findings_page.regions
@@ -141,7 +143,8 @@ def test_vollstaendiger_manueller_qt_arbeitsablauf(qapp, qtbot, tmp_path):
 
     QTimer.singleShot(0, attach_earlier_version)
     trace_finding.select_supporting()
-    qtbot.waitUntil(lambda: len(window.case.data["findings"]) == 2, timeout=2000)
+    qtbot.waitUntil(lambda: len(window.case.data["findings"]) == 2
+                    and trace_finding.record.get("supporting_region_ids") == [old_region["id"]], timeout=5000)
     saved_trace = window.case.data["findings"][trace_finding.record["id"]]
     assert saved_trace["observations"] == "  Grösse geprüft.\nHeller Bildausschnitt.  "
     assert saved_trace["supporting_region_ids"] == [old_region["id"]]

@@ -169,6 +169,7 @@ class MaterialPane(QWidget):
         for i, (key, low, high, default) in enumerate((
             ("brightness", -100, 100, 0), ("contrast", -100, 100, 0),
             ("gamma", 20, 500, 100), ("rotation", -180, 180, 0),
+            ("saturation", -100, 100, 0),
         )):
             slider = QSlider(Qt.Orientation.Horizontal)
             slider.setObjectName(role + "_" + key)

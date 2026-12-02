@@ -1,14 +1,36 @@
 """Bildbetrachter mit Bearbeitung in vollaufgelösten Basiskoordinaten."""
 
 from pathlib import Path
-from math import dist, hypot, isfinite
+from math import ceil, dist, floor, hypot, isfinite
+from concurrent.futures import ThreadPoolExecutor
+from weakref import ref
 
+import numpy as np
 from PySide6.QtCore import QPointF, QRectF, Qt, Signal, QTimer
-from PySide6.QtGui import QColor, QBrush, QPainter, QPen, QPixmap, QPolygonF, QTransform
+from PySide6.QtGui import QColor, QBrush, QImage, QPainter, QPainterPath, QPen, QPixmap, QPolygonF, QTransform
 from PySide6.QtWidgets import QGraphicsScene, QGraphicsView
 
 from .alignment import eye_angle
+from .projection import Projection, project
 from .ui_text import T
+
+
+_PROJECTORS = ThreadPoolExecutor(max_workers=2, thread_name_prefix="Bildprojektion")
+
+
+def _raster_image(pixels):
+    if pixels.dtype == np.uint16:
+        pixels = ((pixels.astype(np.uint32) + 128) // 257).astype(np.uint8)
+    pixels = np.ascontiguousarray(pixels)
+    count = 1 if pixels.ndim == 2 else pixels.shape[2]
+    formats = {1: QImage.Format.Format_Grayscale8, 3: QImage.Format.Format_BGR888, 4: QImage.Format.Format_ARGB32}
+    return QImage(pixels.data, pixels.shape[1], pixels.shape[0], pixels.strides[0], formats[count]).copy()
+
+
+def _project_image(projection, matrix, size, ratio):
+    image = _raster_image(project(projection, matrix, size))
+    image.setDevicePixelRatio(ratio)
+    return image
 
 
 class ImageView(QGraphicsView):
@@ -25,12 +47,14 @@ class ImageView(QGraphicsView):
     rectangle = Signal(object)
     polygon = Signal(list)
     selected = Signal(object)
+    projection_ready = Signal(object, object)
 
     def __init__(self, *, accept_files=False, parent=None):
         super().__init__(parent)
         self.setScene(QGraphicsScene(self))
         self.setRenderHint(QPainter.RenderHint.Antialiasing)
         self.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform, False)
+        self.setViewportUpdateMode(QGraphicsView.ViewportUpdateMode.FullViewportUpdate)
         self.setTransformationAnchor(QGraphicsView.ViewportAnchor.NoAnchor)
         self.setResizeAnchor(QGraphicsView.ViewportAnchor.AnchorViewCenter)
         self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
@@ -61,6 +85,13 @@ class ImageView(QGraphicsView):
         self._press = None
         self._pan_moved = False
         self._image_rect = QRectF()
+        self._rendered_projection = None
+        self._latest_projection = None
+        self._projection_running = False
+        self._fallback_raster = None
+        self._projection_timer = QTimer(self, interval=35, singleShot=True)
+        self._projection_timer.timeout.connect(self._start_projection)
+        self.projection_ready.connect(self._accept_projection, Qt.ConnectionType.QueuedConnection)
         self.presentation = None
         self._navigation_timer = QTimer(self, interval=280, singleShot=True)
         self._navigation_timer.timeout.connect(self.navigation_done)
@@ -76,6 +107,9 @@ class ImageView(QGraphicsView):
             inverse, _ = self._transform.inverted()
             previous_center = inverse.map(self.scene_position(self.viewport_center()))
         self._image = image
+        self._rendered_projection = self._latest_projection = self._fallback_raster = None
+        if isinstance(image, Projection):
+            affine = image.affine
         self._rectangles = tuple(rectangles)
         self.presentation = (image, affine, dimensions, {"rectangles": tuple(rectangles),
                              "points": tuple(points), "mask": mask, "notes": tuple(notes),
@@ -83,7 +117,7 @@ class ImageView(QGraphicsView):
         self.set_alignment_reference(guides)
         self.scene().clear()
         self._working = None
-        if image is None or image.isNull():
+        if image is None or (isinstance(image, QImage) and image.isNull()):
             self._image = None
             self._image_rect = QRectF()
             self._reference = None
@@ -92,12 +126,16 @@ class ImageView(QGraphicsView):
             self.viewport().update()
             self.picture_changed.emit()
             return
-        self.scene().addPixmap(QPixmap.fromImage(image)).setTransformationMode(Qt.TransformationMode.FastTransformation)
-        self._image_rect = QRectF(0, 0, image.width(), image.height())
+        if isinstance(image, Projection):
+            self._fallback_raster = _raster_image(image.pixels)
+            self._image_rect = QRectF(0, 0, *image.size)
+        else:
+            self.scene().addPixmap(QPixmap.fromImage(image)).setTransformationMode(Qt.TransformationMode.FastTransformation)
+            self._image_rect = QRectF(0, 0, image.width(), image.height())
         self.scene().setSceneRect(self._image_rect)
         a, b, c, d, e, f = affine or (1, 0, 0, 0, 1, 0)
         self._transform = QTransform(a, d, b, e, c, f)
-        self._bounds = dimensions or (image.width(), image.height())
+        self._bounds = dimensions or (self._image_rect.width(), self._image_rect.height())
         if mask is not None and not mask.isNull():
             entry = self.scene().addPixmap(QPixmap.fromImage(mask))
             entry.setTransformationMode(Qt.TransformationMode.FastTransformation)
@@ -121,6 +159,79 @@ class ImageView(QGraphicsView):
         elif previous_center is not None:
             self.move_camera(self._transform.map(previous_center), self.transform().m11())
         self.picture_changed.emit()
+
+    def drawBackground(self, painter, rect):
+        super().drawBackground(painter, rect)
+        projection = self._image
+        if not isinstance(projection, Projection):
+            return
+        camera = self.viewportTransform()
+        ratio = self.viewport().devicePixelRatioF()
+        bounds = camera.mapRect(self._image_rect)
+        left, top = max(0, floor(bounds.left() * ratio)), max(0, floor(bounds.top() * ratio))
+        right = min(ceil(self.viewport().width() * ratio), ceil(bounds.right() * ratio))
+        bottom = min(ceil(self.viewport().height() * ratio), ceil(bounds.bottom() * ratio))
+        if right <= left or bottom <= top:
+            self._latest_projection = None
+            return
+        matrix = projection.source_matrix() * (camera.m11() * ratio)
+        matrix[:, 2] += [camera.dx() * ratio - left, camera.dy() * ratio - top]
+        key = id(projection), left, top, right, bottom, ratio, tuple(matrix.flat)
+        if self._rendered_projection is not None and self._rendered_projection[0] == key:
+            painter.save()
+            painter.resetTransform()
+            painter.drawImage(QPointF(left / ratio, top / ratio), self._rendered_projection[1])
+            painter.restore()
+            return
+        if self._latest_projection is None or self._latest_projection[0] != key:
+            self._latest_projection = key, projection, matrix, (right - left, bottom - top), ratio
+            self._projection_timer.start()
+        # Use the same original pixel grid in the immediate pan/zoom preview.
+        a, b, c, d, e, f = projection.source_matrix().flat
+        mapping = QTransform(a, d, b, e, c, f)
+        painter.save()
+        if projection.crop:
+            path = QPainterPath()
+            path.addPolygon(mapping.map(QPolygonF([QPointF(*point) for point in projection.crop])))
+            painter.setClipPath(path, Qt.ClipOperation.IntersectClip)
+        painter.setWorldTransform(mapping, True)
+        painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform, False)
+        painter.drawImage(QPointF(), self._fallback_raster)
+        painter.restore()
+
+    def _start_projection(self):
+        if not self.isVisible():
+            self._latest_projection = None
+            return
+        if self._projection_running or not self._latest_projection:
+            return
+        key, *arguments = self._latest_projection
+        self._projection_running = True
+        view = ref(self)
+
+        def complete(future):
+            try:
+                image = future.result()
+            except (ValueError, RuntimeError, MemoryError):
+                image = None
+            if widget := view():
+                try:
+                    widget.projection_ready.emit(key, image)
+                except RuntimeError:
+                    pass  # The window closed during projection.
+
+        _PROJECTORS.submit(_project_image, *arguments).add_done_callback(complete)
+
+    def _accept_projection(self, key, image):
+        self._projection_running = False
+        if self._latest_projection is None:
+            return
+        if self._latest_projection[0] == key:
+            if image is not None:
+                self._rendered_projection = key, image
+                self.viewport().update()
+        elif self.isVisible():
+            self._projection_timer.start()
 
     @staticmethod
     def geometry_points(geometry):

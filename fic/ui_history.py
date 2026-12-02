@@ -182,7 +182,8 @@ class HistoryDialog(QDialog):
         adjustments = frame.get("view", {})
         self.captions[role].setText(" · ".join(
             f"{caption} {adjustments.get(key, default)}" for key, caption, default in
-            (("brightness", "Helligkeit", 0), ("contrast", "Kontrast", 0), ("gamma", "Gamma", 1), ("rotation", "Drehung", 0))))
+            (("brightness", "Helligkeit", 0), ("contrast", "Kontrast", 0), ("gamma", "Gamma", 1),
+             ("rotation", "Drehung", 0), ("saturation", "Sättigung", 0))))
         rectangles = []
         face = state["faces"].get(face_id, {})
         for candidate in state["faces"].values():
